@@ -146,8 +146,10 @@ GET http://127.0.0.1:32109/v1/lyric
 
 #### 1. 安装依赖
 
+按 `package-lock.json` 安装，与 CI 和 Docker 一致。
+
 ```bash
-npm install
+npm ci
 ```
 
 #### 2. 配置环境变量

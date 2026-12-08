@@ -128,7 +128,7 @@ QQ_SESSION_SECRET=<刚才生成的随机密钥>
 ```bash
 git clone https://github.com/chthollyphile/folia-major.git
 cd folia-major
-npm install
+npm ci
 ```
 
 PowerShell：
