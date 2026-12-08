@@ -4,6 +4,96 @@ import { getLineRenderHints } from '../../../utils/lyrics/renderHints';
 
 // src/components/app/presentation/buildDebugSnapshot.ts
 
+type DebugLyricLineInput = {
+    lyrics: LyricData | null;
+    currentLineIndex: number;
+    currentTimeValue: number;
+};
+
+const toLineSnapshot = (line: LyricData['lines'][number] | null) => {
+    if (!line) {
+        return null;
+    }
+
+    const renderHints = getLineRenderHints(line);
+    return {
+        text: line.fullText || null,
+        translation: line.translation ?? null,
+        wordCount: line.words.length,
+        startTime: line.startTime,
+        endTime: line.endTime,
+        renderEndTime: renderHints?.renderEndTime ?? null,
+        rawDuration: renderHints?.rawDuration ?? Math.max(line.endTime - line.startTime, 0),
+        timingClass: renderHints?.timingClass ?? null,
+        lineTransitionMode: renderHints?.lineTransitionMode ?? null,
+        wordRevealMode: renderHints?.wordRevealMode ?? null,
+    };
+};
+
+const toRawLineSnapshot = (line: LyricData['lines'][number] | null) => {
+    if (!line) {
+        return null;
+    }
+
+    return {
+        id: line.id ?? null,
+        startTime: line.startTime,
+        endTime: line.endTime,
+        fullText: line.fullText,
+        translation: line.translation ?? null,
+        romanization: line.romanization ?? null,
+        alternateTexts: line.alternateTexts ?? null,
+        agentId: line.agentId ?? null,
+        songPart: line.songPart ?? null,
+        blockIndex: line.blockIndex ?? null,
+        backgroundVocal: line.backgroundVocal ?? null,
+        isChorus: line.isChorus ?? false,
+        chorusEffect: line.chorusEffect ?? null,
+        renderHints: line.renderHints ?? null,
+        words: line.words.map(word => ({
+            text: word.text,
+            startTime: word.startTime,
+            endTime: word.endTime,
+            ...(word.syllables ? { syllables: word.syllables } : {}),
+        })),
+    };
+};
+
+// The line fields of the debug snapshot. A gap (no line contains the time) keeps index -1 and
+// reports the next line whose start is still ahead, which is not the same as the latest finished line.
+export const buildDebugLyricLineSnapshot = ({
+    lyrics,
+    currentLineIndex,
+    currentTimeValue,
+}: DebugLyricLineInput) => {
+    const debugActiveLine = lyrics && currentLineIndex >= 0 ? lyrics.lines[currentLineIndex] ?? null : null;
+    const debugNextLine = (() => {
+        if (!lyrics?.lines.length) {
+            return null;
+        }
+
+        if (debugActiveLine) {
+            return lyrics.lines[currentLineIndex + 1] ?? null;
+        }
+
+        return lyrics.lines.find(line => line.startTime > currentTimeValue) ?? null;
+    })();
+
+    return {
+        currentLineIndex,
+        activeLine: toLineSnapshot(debugActiveLine),
+        nextLine: toLineSnapshot(debugNextLine),
+        rawActiveLine: toRawLineSnapshot(debugActiveLine),
+        rawNextLine: toRawLineSnapshot(debugNextLine),
+    };
+};
+
+// Copies line fields onto a snapshot built without a live line index.
+export const applyDebugLyricLineSnapshot = <T extends object>(snapshot: T, input: DebugLyricLineInput) => ({
+    ...snapshot,
+    ...buildDebugLyricLineSnapshot(input),
+});
+
 // Builds the developer overlay snapshot from current playback and lyric state.
 export const buildDebugSnapshot = ({
     shortcutLabel,
@@ -50,67 +140,7 @@ export const buildDebugSnapshot = ({
     themeMode: ThemeMode;
     activeDualTheme: DualTheme;
 }) => {
-    const debugActiveLine = lyrics && currentLineIndex >= 0 ? lyrics.lines[currentLineIndex] ?? null : null;
-    const debugNextLine = (() => {
-        if (!lyrics?.lines.length) {
-            return null;
-        }
-
-        if (debugActiveLine) {
-            return lyrics.lines[currentLineIndex + 1] ?? null;
-        }
-
-        return lyrics.lines.find(line => line.startTime > currentTimeValue) ?? null;
-    })();
-
-    const toLineSnapshot = (line: LyricData['lines'][number] | null) => {
-        if (!line) {
-            return null;
-        }
-
-        const renderHints = getLineRenderHints(line);
-        return {
-            text: line.fullText || null,
-            translation: line.translation ?? null,
-            wordCount: line.words.length,
-            startTime: line.startTime,
-            endTime: line.endTime,
-            renderEndTime: renderHints?.renderEndTime ?? null,
-            rawDuration: renderHints?.rawDuration ?? Math.max(line.endTime - line.startTime, 0),
-            timingClass: renderHints?.timingClass ?? null,
-            lineTransitionMode: renderHints?.lineTransitionMode ?? null,
-            wordRevealMode: renderHints?.wordRevealMode ?? null,
-        };
-    };
-
-    const toRawLineSnapshot = (line: LyricData['lines'][number] | null) => {
-        if (!line) {
-            return null;
-        }
-
-        return {
-            id: line.id ?? null,
-            startTime: line.startTime,
-            endTime: line.endTime,
-            fullText: line.fullText,
-            translation: line.translation ?? null,
-            romanization: line.romanization ?? null,
-            alternateTexts: line.alternateTexts ?? null,
-            agentId: line.agentId ?? null,
-            songPart: line.songPart ?? null,
-            blockIndex: line.blockIndex ?? null,
-            backgroundVocal: line.backgroundVocal ?? null,
-            isChorus: line.isChorus ?? false,
-            chorusEffect: line.chorusEffect ?? null,
-            renderHints: line.renderHints ?? null,
-            words: line.words.map(word => ({
-                text: word.text,
-                startTime: word.startTime,
-                endTime: word.endTime,
-                ...(word.syllables ? { syllables: word.syllables } : {}),
-            })),
-        };
-    };
+    const lineSnapshot = buildDebugLyricLineSnapshot({ lyrics, currentLineIndex, currentTimeValue });
 
     return {
         shortcutLabel,
@@ -124,16 +154,12 @@ export const buildDebugSnapshot = ({
         audioSrcKind: getAudioSrcKind(audioSrc),
         coverUrlKind: getAudioSrcKind(coverUrl),
         duration: currentSong?.durationMs ? currentSong.durationMs / 1000 : null,
-        currentLineIndex,
         totalLines: lyrics?.lines.length ?? 0,
         totalWords: lyrics?.lines.reduce((sum, line) => sum + line.words.length, 0) ?? 0,
         maxWordsPerLine: lyrics?.lines.reduce((max, line) => Math.max(max, line.words.length), 0) ?? 0,
         lyricTtml: lyrics?.ttml ?? null,
         nowPlaying: nowPlayingDebug,
-        activeLine: toLineSnapshot(debugActiveLine),
-        nextLine: toLineSnapshot(debugNextLine),
-        rawActiveLine: toRawLineSnapshot(debugActiveLine),
-        rawNextLine: toRawLineSnapshot(debugNextLine),
+        ...lineSnapshot,
         themeMode,
         activeDualTheme,
     };
