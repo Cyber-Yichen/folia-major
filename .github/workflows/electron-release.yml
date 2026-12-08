@@ -132,7 +132,9 @@ jobs:
 
       - name: Install Rust toolchain
         if: runner.os == 'Linux' || runner.os == 'Windows'
-        uses: dtolnay/rust-toolchain@master
+        # Pin df2a88e9 (master, 2026-11-15). SHAs outside master history are garbage-collected.
+        # `toolchain: stable` still selects the compiler.
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: stable
 
