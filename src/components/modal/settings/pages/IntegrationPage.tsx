@@ -1,10 +1,10 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { usePlaybackReportReady, getPlaybackReportSettingProviderId } from '../../../../services/onlineMusic/playbackReportGate';
 import { useAudioSettingsStore, isPlaybackReportEnabled } from '../../../../stores/useAudioSettingsStore';
 import { usePlayerChromeSettingsStore } from '../../../../stores/usePlayerChromeSettingsStore';
 import { useStageSettingsStore } from '../../../../stores/useStageSettingsStore';
-import { Button, CopyValue, Group, Reveal, Row, Status, Toggle, Value, type SettingsOptionDef } from '../kit';
+import { Button, CopyValue, Group, Reveal, Row, Status, TextField, Toggle, Value, type SettingsOptionDef } from '../kit';
 import NavidromeRows from './integration/NavidromeRows';
 import { O, SERVICES, STREAMING } from './integration/options';
 import { DesktopStageRows, WebStageRows } from './integration/StageModeRows';
@@ -28,6 +28,30 @@ const IntegrationPage: React.FC = () => {
     const { discord, lyricApi, stage } = viewProps.integration;
     const obs = stage.obsBrowserSourceStatus;
     const lyricApiStatus = lyricApi.status;
+    const [lyricToken, setLyricToken] = useState('');
+    const [lyricTokenError, setLyricTokenError] = useState('');
+    useEffect(() => {
+        if (!lyricApiStatus?.enabled || !window.electron?.getLyricApiToken) {
+            return undefined;
+        }
+        let cancelled = false;
+        void window.electron.getLyricApiToken().then((token) => {
+            if (!cancelled) setLyricToken(token);
+        }).catch(() => {
+            if (!cancelled) setLyricToken('');
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [lyricApiStatus?.enabled]);
+    const saveLyricToken = () => {
+        if (!window.electron?.setLyricApiToken) return;
+        void window.electron.setLyricApiToken(lyricToken).then(() => {
+            setLyricTokenError('');
+        }).catch((error: unknown) => {
+            setLyricTokenError(error instanceof Error ? error.message : String(error));
+        });
+    };
     const transparentPlayerBackground = usePlayerChromeSettingsStore(state => state.transparentPlayerBackground);
     const obsKeepAnimation = useStageSettingsStore(state => state.obsKeepMainWindowAnimation);
     const setObsKeepAnimation = useStageSettingsStore(state => state.handleToggleObsKeepMainWindowAnimation);
@@ -122,6 +146,17 @@ const IntegrationPage: React.FC = () => {
                                     ? <CopyValue value={lyricApiStatus.url} />
                                     : <Value>{`http://127.0.0.1:${lyricApiStatus.port}/v1/lyric`}</Value>}
                             </Row>
+                            <Row sub label={t('options.lyricApiToken')} hint={t('options.lyricApiTokenDesc')}>
+                                <TextField
+                                    value={lyricToken}
+                                    onChange={setLyricToken}
+                                    onCommit={saveLyricToken}
+                                    placeholder={t('options.lyricApiTokenPlaceholder')}
+                                />
+                            </Row>
+                            <Reveal when={Boolean(lyricTokenError)}>
+                                <Row sub label={<Status tone="error">{lyricTokenError}</Status>} />
+                            </Reveal>
                         </Reveal>
                         <Reveal when={lyricApiStatus.enabled && Boolean(lyricApiStatus.error)}>
                             <Row sub label={<Status tone="error">{lyricApiStatus.error}</Status>} />

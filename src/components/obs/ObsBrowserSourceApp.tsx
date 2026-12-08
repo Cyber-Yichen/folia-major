@@ -8,22 +8,14 @@ import { NO_LYRIC_LINES } from '../../utils/lyrics/noLyricLines';
 import { PlayerState } from '../../types';
 import type { ObsBrowserSourceAudio, ObsBrowserSourceClock, ObsBrowserSourceConfig } from '../../types/obsBrowserSource';
 import { findLatestActiveLineIndex } from '../../utils/appPlaybackHelpers';
-import { buildObsBrowserSourceConfigSignature, resolveObsBrowserSourceClockTime } from '../../utils/obsBrowserSource';
+import { buildObsBrowserSourceConfigSignature, buildObsEventSourceUrl, resolveObsBrowserSourceClockTime } from '../../utils/obsBrowserSource';
 
 // src/components/obs/ObsBrowserSourceApp.tsx
 // Read-only OBS browser source renderer driven by Folia's main playback clock.
 
 const EMPTY_SPECTRUM = new Uint8Array(0);
 
-const buildEventSourceUrl = () => {
-    const params = new URLSearchParams(window.location.search);
-    const token = params.get('token') ?? '';
-    const devPort = params.get('obsPort');
-    const baseUrl = devPort ? `http://127.0.0.1:${devPort}` : window.location.origin;
-    const url = new URL('/obs/events', baseUrl);
-    url.searchParams.set('token', token);
-    return url.toString();
-};
+const buildEventSourceUrl = () => buildObsEventSourceUrl(window.location.search, window.location.origin);
 
 const ObsBrowserSourceApp: React.FC = () => {
     const { t } = useTranslation();

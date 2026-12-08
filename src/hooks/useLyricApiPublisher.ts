@@ -11,6 +11,7 @@ const emptyStatus = (): LyricApiStatus => ({
     running: false,
     port: 32109,
     url: null,
+    authRequired: false,
     error: null,
 });
 

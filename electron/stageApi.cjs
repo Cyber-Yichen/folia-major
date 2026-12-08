@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const Busboy = require('busboy');
 const { WebSocket, WebSocketServer } = require('ws');
 const { finished } = require('stream/promises');
+const { secretsEqual, bearerFromAuthorization } = require('./secretCompare.cjs');
 const { createStageConnectionFile } = require('./stageConnectionFile.cjs');
 const { createStageLyricsInput } = require('./stageLyricsInput.cjs');
 
@@ -965,14 +966,12 @@ function createStageApi({
   };
 
   const getStageBearerTokenFromRequest = (req, requestUrl = null) => {
-    const authorizationHeader = req.headers.authorization;
-    if (typeof authorizationHeader === 'string') {
-      const match = /^Bearer\s+(.+)$/i.exec(authorizationHeader.trim());
-      if (match) {
-        return match[1];
-      }
+    const headerToken = bearerFromAuthorization(req.headers.authorization);
+    if (headerToken) {
+      return headerToken;
     }
 
+    // A browser WebSocket cannot set Authorization, so the query form stays for that socket.
     if (requestUrl) {
       const queryToken = requestUrl.searchParams.get('token');
       if (queryToken) {
@@ -986,7 +985,7 @@ function createStageApi({
   const matchesStageBearerToken = (req, requestUrl = null) => {
     const requestToken = getStageBearerTokenFromRequest(req, requestUrl);
     const expectedToken = getStageToken();
-    return Boolean(requestToken && expectedToken && requestToken === expectedToken);
+    return Boolean(requestToken && expectedToken && secretsEqual(requestToken, expectedToken));
   };
 
   const parseStageMultipartPayload = (req, workingDirectory) =>

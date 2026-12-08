@@ -83,6 +83,21 @@ function Ensure-NodeAndNpm {
     }
 }
 
+function Read-SyncToken([string]$Prompt) {
+    while ($true) {
+        $syncToken = Read-Host $Prompt
+        if ([string]::IsNullOrWhiteSpace($syncToken)) {
+            Write-WarnLine "SYNC_TOKEN 不能为空。"
+            continue
+        }
+        if ($syncToken.Trim().Length -lt 32) {
+            Write-WarnLine "SYNC_TOKEN 至少 32 位。"
+            continue
+        }
+        return $syncToken.Trim()
+    }
+}
+
 function Ensure-EnvFile {
     $envPath = Join-Path $PSScriptRoot '.env'
     if (Test-Path $envPath) {
@@ -91,10 +106,7 @@ function Ensure-EnvFile {
     }
 
     Write-Section "=========================================="
-    $syncToken = Read-Host "请输入用于客户端鉴权的 SYNC_TOKEN (建议>=8位)"
-    if ([string]::IsNullOrWhiteSpace($syncToken)) {
-        throw "SYNC_TOKEN 不能为空。"
-    }
+    $syncToken = Read-SyncToken "请输入用于客户端鉴权的 SYNC_TOKEN (至少32位)"
 
     $dashboardToken = Get-RandomHex
     @(
@@ -102,6 +114,7 @@ function Ensure-EnvFile {
         "DASHBOARD_TOKEN=$dashboardToken"
         "PORT=3000"
         "DB_PATH=./folia-sync.db"
+        "SYNC_HOST=127.0.0.1"
     ) | Set-Content -Path $envPath -Encoding UTF8
 
     Write-SuccessLine "[*] .env 文件创建成功。"
@@ -109,6 +122,7 @@ function Ensure-EnvFile {
     Write-WarnLine "系统已为你自动生成网页看板 DASHBOARD_TOKEN："
     Write-SuccessLine "[!] $dashboardToken"
     Write-ErrorLine "请务必妥善保存该 Token，你将需要它来访问网页看板。"
+    Write-WarnLine "Node 默认只听 127.0.0.1。要给别的机器连，把 .env 里的 SYNC_HOST 改成 0.0.0.0，并放在 TLS 反代后面。"
     Write-Section "=========================================="
     return $dashboardToken
 }
@@ -280,10 +294,7 @@ function Deploy-CloudflareWorkers {
     $configPath = New-WranglerLocalConfig -DatabaseId $databaseId
 
     Write-Section "=========================================="
-    $syncToken = Read-Host "请输入用于客户端鉴权的 SYNC_TOKEN (至少8位)"
-    if ([string]::IsNullOrWhiteSpace($syncToken)) {
-        throw "SYNC_TOKEN 不能为空。"
-    }
+    $syncToken = Read-SyncToken "请输入用于客户端鉴权的 SYNC_TOKEN (至少32位)"
 
     Write-Step "正在将 SYNC_TOKEN 注入 Cloudflare 环境变量..."
     Set-CloudflareSecret -Name 'SYNC_TOKEN' -Value $syncToken.Trim() -ConfigPath $configPath

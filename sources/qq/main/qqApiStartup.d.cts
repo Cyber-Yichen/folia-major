@@ -4,6 +4,10 @@
 export const QQ_API_MODULE: '@yakult-green-tea/qq-music-api';
 
 export function isModuleNotFound(error: unknown): boolean;
+/** True when a bound address is IPv4 or IPv6 loopback. */
+export function isLoopbackBindAddress(address: unknown): boolean;
+/** Turns a port-only `listen` into `listen(port, '127.0.0.1', ...)`. */
+export function rewriteListenArguments(args: unknown[]): unknown[];
 /** Runs `run` once the previous start's environment window has ended, or `waitMs` (30 s by default) has passed. */
 export function inEnvWindow<T>(run: () => T | Promise<T>, waitMs?: number): Promise<T>;
 

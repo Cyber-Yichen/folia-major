@@ -14,6 +14,8 @@ services:
     environment:
       PORT: "3000"
       DB_PATH: /app/data/folia-sync.db
+      # Inside the container the process must accept the published port. The host address is FOLIA_SYNC_BIND.
+      SYNC_HOST: "0.0.0.0"
     ports:
       - "${FOLIA_SYNC_BIND:-0.0.0.0}:${FOLIA_SYNC_PORT:-13000}:3000"
     volumes:

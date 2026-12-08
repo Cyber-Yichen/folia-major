@@ -9,6 +9,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const Store = require('electron-store').default || require('electron-store');
 const crypto = require('crypto');
+const { secretsEqual, bearerFromAuthorization, cookieValue, httpOnlyCookie } = require('./secretCompare.cjs');
 const { createStageApi } = require('./stageApi.cjs');
 const { resolveStageConnectionFilePath } = require('./stageConnectionFile.cjs');
 const { isCursorInsideUnlockHotspot, createUnlockHoverRequests, resolveUnlockHotspot } = require('./mainWindowClickThrough.cjs');
@@ -2656,8 +2657,10 @@ const STAGE_API_TOKEN_SETTING_KEY = 'STAGE_API_TOKEN';
 const STAGE_API_PORT_SETTING_KEY = 'STAGE_API_PORT';
 const OBS_BROWSER_SOURCE_ENABLED_SETTING_KEY = 'OBS_BROWSER_SOURCE_ENABLED';
 const OBS_BROWSER_SOURCE_TOKEN_SETTING_KEY = 'OBS_BROWSER_SOURCE_TOKEN';
+const OBS_BROWSER_SOURCE_TOKEN_COOKIE = 'folia_obs_token';
 const OBS_BROWSER_SOURCE_PORT_SETTING_KEY = 'OBS_BROWSER_SOURCE_PORT';
 const LYRIC_API_ENABLED_SETTING_KEY = 'LYRIC_API_ENABLED';
+const LYRIC_API_TOKEN_SETTING_KEY = 'LYRIC_API_TOKEN';
 const DISCORD_RICH_PRESENCE_ENABLED_SETTING_KEY = 'DISCORD_RICH_PRESENCE_ENABLED';
 const MINIMIZE_TO_TRAY_SETTING_KEY = 'MINIMIZE_TO_TRAY';
 const CLOSE_TO_TRAY_SETTING_KEY = 'CLOSE_TO_TRAY';
@@ -2905,6 +2908,7 @@ const lyricApi = createLyricApi({
   store,
   getMainWindow: () => mainWindow,
   enabledSettingKey: LYRIC_API_ENABLED_SETTING_KEY,
+  tokenSettingKey: LYRIC_API_TOKEN_SETTING_KEY,
   port: DEFAULT_LYRIC_API_PORT,
 });
 
@@ -5056,12 +5060,19 @@ function sendObsText(res, statusCode, text, contentType = 'text/plain; charset=u
   res.end(text);
 }
 
-function matchesObsBrowserSourceToken(requestUrl) {
+function matchesObsBrowserSourceToken(req, requestUrl) {
   const expectedToken = getObsBrowserSourceToken({ generateIfMissing: false });
   if (!expectedToken) {
     return false;
   }
-  return requestUrl.searchParams.get('token') === expectedToken;
+  const headers = req && req.headers ? req.headers : {};
+  // The browser source URL still carries the token: OBS can only store a URL.
+  // Same-origin EventSource cannot set Authorization, so the document response sets a cookie
+  // and the events request can omit the token. Dev is cross-origin and still uses the query.
+  const presented = bearerFromAuthorization(headers.authorization)
+    || cookieValue(headers.cookie, OBS_BROWSER_SOURCE_TOKEN_COOKIE)
+    || (requestUrl ? requestUrl.searchParams.get('token') : null);
+  return Boolean(presented && secretsEqual(presented, expectedToken));
 }
 
 function sendObsEvent(res, eventName, payload) {
@@ -5093,7 +5104,7 @@ function sendObsBrowserSourceBootstrapEvents(res) {
   }
 }
 
-async function serveObsStaticFile(req, res, pathname) {
+async function serveObsStaticFile(req, res, pathname, extraHeaders) {
   const distRoot = path.resolve(__dirname, '../dist');
   const normalizedPath = pathname === '/' || pathname === '/obs'
     ? '/index.html'
@@ -5115,6 +5126,7 @@ async function serveObsStaticFile(req, res, pathname) {
     res.writeHead(200, {
       'Content-Type': getStaticContentType(requestedPath),
       'Cache-Control': requestedPath.endsWith('index.html') ? 'no-store' : 'public, max-age=31536000, immutable',
+      ...extraHeaders,
     });
     fs.createReadStream(requestedPath).pipe(res);
   } catch {
@@ -5137,7 +5149,7 @@ async function handleObsBrowserSourceHttpRequest(req, res) {
   }
 
   if (pathname === '/obs/events' && req.method === 'GET') {
-    if (!matchesObsBrowserSourceToken(requestUrl)) {
+    if (!matchesObsBrowserSourceToken(req, requestUrl)) {
       sendObsJson(res, 401, { error: 'Unauthorized.' });
       return;
     }
@@ -5162,7 +5174,7 @@ async function handleObsBrowserSourceHttpRequest(req, res) {
   }
 
   if (pathname === '/obs' && req.method === 'GET') {
-    if (!matchesObsBrowserSourceToken(requestUrl)) {
+    if (!matchesObsBrowserSourceToken(req, requestUrl)) {
       sendObsJson(res, 401, { error: 'Unauthorized.' });
       return;
     }
@@ -5170,12 +5182,19 @@ async function handleObsBrowserSourceHttpRequest(req, res) {
     if (isElectronDevRuntime()) {
       const devUrl = new URL(getDevServerOrigin());
       devUrl.searchParams.set('obs', '1');
-      devUrl.searchParams.set('token', requestUrl.searchParams.get('token') || '');
+      // The dev page is another origin, so it cannot use the loopback cookie.
+      devUrl.searchParams.set('token', requestUrl.searchParams.get('token') || getObsBrowserSourceToken({ generateIfMissing: false }) || '');
       devUrl.searchParams.set('obsPort', String(getConfiguredObsBrowserSourcePort()));
       res.writeHead(302, { Location: devUrl.toString() });
       res.end();
       return;
     }
+
+    const token = getObsBrowserSourceToken({ generateIfMissing: false });
+    await serveObsStaticFile(req, res, pathname, token
+      ? { 'Set-Cookie': httpOnlyCookie(OBS_BROWSER_SOURCE_TOKEN_COOKIE, token) }
+      : undefined);
+    return;
   }
 
   await serveObsStaticFile(req, res, pathname);
@@ -5206,7 +5225,7 @@ async function startObsBrowserSourceServerIfNeeded() {
     });
   });
 
-  console.log(`[OBS] Browser source listening on ${buildObsBrowserSourceUrl()}.`);
+  console.log(`[OBS] Browser source listening on 127.0.0.1:${getConfiguredObsBrowserSourcePort()}/obs`);
   broadcastObsBrowserSourceStatus();
 }
 
@@ -5710,10 +5729,12 @@ function createRemoteControlWindow() {
     alwaysOnTop: remoteControlAlwaysOnTop,
     skipTaskbar: remoteControlSkipTaskbarEnabled,
     icon: APP_ICON_PATH,
-    webPreferences: {
+      webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       nodeIntegration: false,
       contextIsolation: true,
+      // Chromium's OS sandbox. The preload only uses the Electron renderer subset.
+      sandbox: true,
       webSecurity: true,
       backgroundThrottling: false,
     },
@@ -5931,7 +5952,9 @@ function createWindow(options = {}) {
         preload: path.join(__dirname, 'preload.cjs'),
         nodeIntegration: false,
         contextIsolation: true,
-        webSecurity: true, // Disable for local app
+        // Chromium's OS sandbox. The preload only uses the Electron renderer subset.
+        sandbox: true,
+        webSecurity: true,
         backgroundThrottling: false
       }
     });
@@ -7633,6 +7656,20 @@ ipcMain.handle('lyric-api-set-enabled', (event, enabled) => {
     throw new Error('Untrusted renderer attempted to change Lyrics API state.');
   }
   return lyricApi.setEnabled(Boolean(enabled));
+});
+
+ipcMain.handle('lyric-api-get-token', (event) => {
+  if (!isTrustedMainWindowContents(event.sender)) {
+    throw new Error('Untrusted renderer attempted to read the Lyrics API token.');
+  }
+  return lyricApi.getToken();
+});
+
+ipcMain.handle('lyric-api-set-token', (event, token) => {
+  if (!isTrustedMainWindowContents(event.sender)) {
+    throw new Error('Untrusted renderer attempted to change the Lyrics API token.');
+  }
+  return lyricApi.setToken(token);
 });
 
 ipcMain.handle('lyric-api-publish', (event, lyrics, offset, clipStartMs) => {

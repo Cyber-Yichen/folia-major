@@ -306,7 +306,7 @@ export const settingsCommands: CommandPaletteCommand[] = [
         platform: ['electron'],
         group: 'settings',
         title: 'Lyrics API',
-        description: 'Toggle the local unauthenticated lyrics endpoint',
+        description: 'Toggle the local lyrics endpoint. Without a token, any program on this computer can read it',
         keywords: ['lyric endpoint', 'local api', '歌词接口', '本地接口'],
         execute: async (_input, context) => {
             if (!window.electron?.getLyricApiStatus || !window.electron?.setLyricApiEnabled) {

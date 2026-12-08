@@ -1,7 +1,13 @@
 const http = require('http');
+const { secretsEqual, bearerFromAuthorization } = require('./secretCompare.cjs');
 
 // electron/lyricApi.cjs
 // Serves a sanitized snapshot of the current lyrics to trusted local clients.
+// With no token configured, any program on this machine can read it. A token
+// of at least 16 characters requires Authorization: Bearer (a ?token= query
+// is also accepted, for a client that cannot set headers).
+
+const MIN_LYRIC_API_TOKEN_LENGTH = 16;
 
 function readStoredBoolean(store, key) {
   const value = store.get(key);
@@ -93,6 +99,7 @@ function createLyricApi({
   store,
   getMainWindow,
   enabledSettingKey,
+  tokenSettingKey = 'LYRIC_API_TOKEN',
   port,
 }) {
   let server = null;
@@ -100,11 +107,16 @@ function createLyricApi({
   let lastError = null;
 
   const isEnabled = () => readStoredBoolean(store, enabledSettingKey);
+  const readToken = () => {
+    const value = store.get(tokenSettingKey);
+    return typeof value === 'string' ? value.trim() : '';
+  };
   const buildStatus = () => ({
     enabled: isEnabled(),
     running: Boolean(server?.listening),
     port,
     url: isEnabled() ? `http://127.0.0.1:${port}/v1/lyric` : null,
+    authRequired: readToken().length > 0,
     error: lastError,
   });
   const broadcastStatus = () => {
@@ -143,6 +155,15 @@ function createLyricApi({
       res.setHeader('Allow', 'GET, OPTIONS');
       sendJson(res, 405, { error: 'Method not allowed.' });
       return;
+    }
+    const expectedToken = readToken();
+    if (expectedToken) {
+      const presented = bearerFromAuthorization(req.headers.authorization)
+        || requestUrl.searchParams.get('token');
+      if (!presented || !secretsEqual(presented, expectedToken)) {
+        sendJson(res, 401, { error: 'Unauthorized.' });
+        return;
+      }
     }
     sendJson(res, 200, currentLyrics);
   };
@@ -183,6 +204,18 @@ function createLyricApi({
     return buildStatus();
   };
 
+  const getToken = () => readToken();
+  const setToken = (token) => {
+    const next = typeof token === 'string' ? token.trim() : '';
+    if (next && next.length < MIN_LYRIC_API_TOKEN_LENGTH) {
+      const error = new Error(`Lyrics API token must be at least ${MIN_LYRIC_API_TOKEN_LENGTH} characters, or empty to leave the endpoint open.`);
+      error.code = 'LYRIC_API_TOKEN_TOO_SHORT';
+      throw error;
+    }
+    store.set(tokenSettingKey, next);
+    console.log(`[Lyric API] Access token ${next ? 'required' : 'cleared'}.`);
+    return buildStatus();
+  };
   const setEnabled = async (enabled) => {
     store.set(enabledSettingKey, Boolean(enabled));
     lastError = null;
@@ -196,15 +229,18 @@ function createLyricApi({
 
   return {
     buildStatus,
+    getToken,
     publishLyricData,
     sanitizeLyricData,
     setEnabled,
+    setToken,
     start,
     stop,
   };
 }
 
 module.exports = {
+  MIN_LYRIC_API_TOKEN_LENGTH,
   createLyricApi,
   sanitizeLyricData,
 };

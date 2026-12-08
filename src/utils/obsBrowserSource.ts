@@ -300,6 +300,18 @@ export const resolveObsBrowserSourceImageAsset = async <T extends ObsImageAsset>
     url: await resolveObsBrowserSourceCoverUrl(image.url, fetchImage) ?? image.url,
 });
 
+// The packaged page is same-origin with the loopback server, which sets an HttpOnly cookie,
+// so the events URL does not repeat the token. Dev is another origin and still passes it.
+export const buildObsEventSourceUrl = (search: string, origin: string) => {
+    const params = new URLSearchParams(search);
+    const token = params.get('token') ?? '';
+    const devPort = params.get('obsPort');
+    const baseUrl = devPort ? `http://127.0.0.1:${devPort}` : origin;
+    const url = new URL('/obs/events', baseUrl);
+    if (devPort && token) url.searchParams.set('token', token);
+    return url.toString();
+};
+
 export const resolveObsBrowserSourceImageAssets = async <T extends ObsImageAsset>(
     images: T[] | undefined,
     fetchImage: typeof fetch = fetch,

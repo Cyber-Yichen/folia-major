@@ -1,6 +1,14 @@
 import { Hono } from 'hono';
-import { cors } from 'hono/cors';
-import { bearerAuth } from 'hono/bearer-auth';
+import {
+  DASHBOARD_COOKIE,
+  MIN_SYNC_TOKEN_LENGTH,
+  bearerFromAuthorization,
+  cookieValue,
+  dashboardSetCookie,
+  resolveCorsOrigin,
+  secretsEqual,
+  syncTokenError,
+} from './security.js';
 
 export type D1PreparedStatement = {
   bind: (...values: unknown[]) => D1PreparedStatement;
@@ -18,6 +26,8 @@ export type Env = {
   FOLIA_SYNC_DB: D1Database;
   SYNC_TOKEN: string;
   DASHBOARD_TOKEN?: string;
+  /** Comma-separated browser origins. `*` opts back into any origin. Desktop file:// sends `null`. */
+  SYNC_CORS_ORIGINS?: string;
 };
 
 const SCHEMA_VERSION = 1;
@@ -120,16 +130,26 @@ const getThemeManifest = async (db: D1Database) => {
 
 const app = new Hono<{ Bindings: Env }>();
 
-app.use('*', cors({
-  origin: '*',
-  allowMethods: ['GET', 'POST', 'PUT', 'OPTIONS'],
-  allowHeaders: ['Authorization', 'Content-Type'],
-}));
+// No wildcard by default. The desktop app's file:// page sends Origin: null, which is allowed.
+// A web client lists its own origin in SYNC_CORS_ORIGINS. `*` is an explicit opt-in.
+app.use('*', async (c, next) => {
+  const allowed = resolveCorsOrigin(c.req.header('Origin'), c.env.SYNC_CORS_ORIGINS);
+  if (allowed) {
+    c.header('Access-Control-Allow-Origin', allowed);
+    c.header('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
+    c.header('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    if (allowed !== '*') c.header('Vary', 'Origin');
+  }
+  if (c.req.method === 'OPTIONS') {
+    return c.body(null, 204);
+  }
+  await next();
+});
 
 // Token length validation middleware
 app.use('*', async (c, next) => {
-  if (!c.env.SYNC_TOKEN || c.env.SYNC_TOKEN.length < 8) {
-    return c.json({ ok: false, error: 'SYNC_TOKEN is too weak. Must be at least 8 characters long.' }, 500);
+  if (!c.env.SYNC_TOKEN || c.env.SYNC_TOKEN.length < MIN_SYNC_TOKEN_LENGTH) {
+    return c.json({ ok: false, error: syncTokenError() }, 500);
   }
   await next();
 });
@@ -145,11 +165,16 @@ app.use('*', async (c, next) => {
 // Dashboard Route
 app.get('/', async (c) => {
   const dashboardToken = c.env.DASHBOARD_TOKEN;
-  const reqToken = c.req.query('token');
-  
-  if (!dashboardToken || reqToken !== dashboardToken) {
+  const presented = bearerFromAuthorization(c.req.header('Authorization'))
+    ?? cookieValue(c.req.header('Cookie'), DASHBOARD_COOKIE)
+    ?? c.req.query('token')
+    ?? '';
+
+  if (!dashboardToken || !presented || !secretsEqual(presented, dashboardToken)) {
     return c.text('Not Found', 404);
   }
+
+  c.header('Set-Cookie', dashboardSetCookie(dashboardToken, c.req.url.startsWith('https:')));
 
   await ensureSchema(c.env.FOLIA_SYNC_DB);
 
@@ -306,6 +331,7 @@ app.get('/', async (c) => {
             </ul>
         </div>
     </div>
+    <script>history.replaceState(null,'',location.pathname)</script>
 </body>
 </html>`;
 
@@ -317,10 +343,13 @@ app.get('/health', (c) => c.json({ ok: true, schemaVersion: SCHEMA_VERSION, back
 
 const api = new Hono<{ Bindings: Env }>();
 
-// Protect all API routes with Bearer Auth
+// Protect all API routes with Bearer Auth. The client sends Authorization, not a query token.
 api.use('*', async (c, next) => {
-  const auth = bearerAuth({ token: c.env.SYNC_TOKEN });
-  return auth(c as any, next);
+  const presented = bearerFromAuthorization(c.req.header('Authorization'));
+  if (!presented || !secretsEqual(presented, c.env.SYNC_TOKEN)) {
+    return c.json({ ok: false, error: 'unauthorized' }, 401);
+  }
+  await next();
 });
 
 api.get('/state', async (c) => {
