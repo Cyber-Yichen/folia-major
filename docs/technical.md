@@ -287,7 +287,7 @@ vercel dev
 
 - [NeteaseCloudMusicApiEnhanced](https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced)
 - React 19
-- Vite 6
+- Vite 8
 - TypeScript
 - Tailwind CSS 4
 - Framer Motion
