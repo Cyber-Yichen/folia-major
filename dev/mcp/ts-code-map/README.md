@@ -145,7 +145,7 @@ node dev/mcp/ts-code-map/cli.mjs doctor   # 环境检查：tsgo / git / rg 是�
 
 | 缺什么 | 后果 |
 | --- | --- |
-| tsgo 二进制 | 所有工具不可用，先 `npm install` |
+| tsgo 二进制 | 所有工具不可用，先在仓库根目录 `npm ci` |
 | `git` | `change_context` 不可用；其余工具自动改为扫文件系统（会多收一些未跟踪文件） |
 | `rg` | `search` 的全文兜底改用纯 JS 扫描，只是慢一些 |
 

@@ -139,7 +139,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 
 ```bash
 cd sync-server
-npm install
+npm ci
 npx wrangler login
 ```
 
@@ -276,7 +276,7 @@ DB_PATH="./folia-sync.db"
 
 ```bash
 cd sync-server
-npm install
+npm ci
 npm run start:node
 ```
 

@@ -29,7 +29,7 @@
 **用源码运行桌面版（推荐）**
 
 ```bash
-npm install
+npm ci
 npm run dev:electron
 ```
 

@@ -128,7 +128,7 @@ QQ_SESSION_SECRET=<刚才生成的随机密钥>
 ```bash
 git clone https://github.com/chthollyphile/folia-major.git
 cd folia-major
-npm install
+npm ci
 ```
 
 PowerShell：
@@ -356,4 +356,4 @@ QQ 扫码失败后，登录界面与其它平台一样在二维码旁边给出�
 - 不要记录或分享 cookie、`musickey`、`refresh_key`、二维码 key、sealed token 或完整登录请求 URL。
 - 不要把 `QQ_SESSION_SECRET` 写入 Git、前端变量、Dockerfile 或公开 CI 日志。
 - serverless 登录态由客户端持有加密令牌；常驻 Node 登录态由服务端会话管理，两者不要混用。
-- 本项目及相关接口仅供个人学习、技术交流与非营利测试使用。请尊重数字版权，并在条件允许时通过官方平台支持正版音乐。
+- 本仓库按 GNU AGPL-3.0 授权（见根目录 `LICENSE`）。请尊重数字版权，并在条件允许时通过官方平台支持正版音乐。
