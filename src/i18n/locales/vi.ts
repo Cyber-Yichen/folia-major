@@ -5707,6 +5707,8 @@ export default {
     "testing": "Đang kết nối...",
     "connectionSuccess": "Kết nối thành công",
     "connectionFailed": "Kết nối thất bại",
+    "authFailed": "Máy chủ từ chối tên người dùng hoặc mật khẩu.",
+    "libraryReadFailed": "Không đọc được thư viện Navidrome.",
     "notConfigured": "Chưa cấu hình Navidrome",
     "configureInSettings": "Cấu hình máy chủ trong mục Trợ giúp/Tùy chọn",
     "goToSettings": "Đi tới Cài đặt",

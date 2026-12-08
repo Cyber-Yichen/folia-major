@@ -1,4 +1,5 @@
 import type { SongResult } from '../../../../types';
+import { errorMessage } from '../../../../utils/errorText';
 import type { NavidromeGridViewCollectionDescriptor } from '../collection.contract';
 import type { CollectionDetail, CollectionResource } from '../../shared/resource.contract';
 import { getPlaybackSongKey } from '../../../../utils/appPlaybackGuards';
@@ -35,15 +36,20 @@ export const createNavidromeCollectionResource = (
         let tracks: SongResult[] = [];
         let failed = false;
         let detail: CollectionDetail | undefined;
+        let cause: unknown = null;
         try {
             ({ tracks, failed, detail } = await loadTracks(descriptor));
         } catch (error) {
             console.error('[LibraryUi] Failed to load Navidrome collection tracks:', error);
             failed = true;
+            cause = error;
         }
         if (disposed || current !== generation) return;
+        const readError = cause
+            ? { kind: 'generic' as const, message: errorMessage(cause), cause }
+            : NAVIDROME_READ_FAILED;
         state.set({
-            ...(failed ? { status: 'error', tracks, error: NAVIDROME_READ_FAILED } : { status: 'ready', tracks, error: null }),
+            ...(failed ? { status: 'error', tracks, error: readError } : { status: 'ready', tracks, error: null }),
             ...(detail ? { detail } : {}),
         }, 'urgent');
     };

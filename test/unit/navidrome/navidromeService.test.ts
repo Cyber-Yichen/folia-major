@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { omitSubsonicAuthFromSong, refreshNavidromeSongMediaUrls } from '@/services/navidromeMediaUrl';
+import { NavidromeRequestError, SUBSONIC_REQUEST_TIMEOUT_MS } from '@/services/navidromeRequest';
 import { clearStableUrlSaltCache, navidromeApi, saveNavidromeConfig } from '@/services/navidromeService';
+import type { SongResult } from '@/types';
 import type { NavidromeConfig } from '@/types/navidrome';
 
 // test/unit/navidrome/navidromeService.test.ts
@@ -220,5 +223,140 @@ describe('navidromeService P0 endpoints', () => {
         expect(profile.license?.valid).toBe(true);
         expect(profile.openSubsonicExtensions).toEqual([]);
         expect(profile.capabilities.supportsFormPost).toBe(false);
+    });
+
+    const authFailed = () => okResponse({
+        'subsonic-response': {
+            status: 'failed',
+            version: '1.16.1',
+            type: 'navidrome',
+            serverVersion: '0.58.0',
+            openSubsonic: true,
+            error: { code: 40, message: 'Wrong username or password' },
+        },
+    });
+
+    it('arms a Subsonic request with the library timeout and reports that abort as a network failure', async () => {
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+            const controller = new AbortController();
+            controller.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+            return controller.signal;
+        });
+        try {
+            vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+                if (init?.signal?.aborted) {
+                    throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+                }
+                return okResponse(subsonicOk({ albumList2: { album: [] } }));
+            }));
+            await expect(navidromeApi.getAlbumList2(config, 'newest', 1)).rejects.toMatchObject({
+                name: 'NavidromeRequestError',
+                kind: 'network',
+                message: 'Navidrome request timed out',
+            });
+            expect(timeout).toHaveBeenCalledWith(SUBSONIC_REQUEST_TIMEOUT_MS);
+        } finally {
+            timeout.mockRestore();
+            logged.mockRestore();
+        }
+    });
+
+    it('throws auth and network failures from library lists and keeps a real empty list', async () => {
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.stubGlobal('fetch', vi.fn(async () => authFailed()));
+        await expect(navidromeApi.getAlbumList2(config, 'newest', 1)).rejects.toMatchObject({ kind: 'auth', code: 40 });
+        await expect(navidromeApi.search(config, 'query')).rejects.toBeInstanceOf(NavidromeRequestError);
+
+        vi.stubGlobal('fetch', vi.fn(async () => {
+            throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+        }));
+        await expect(navidromeApi.getArtists(config)).rejects.toMatchObject({ kind: 'network' });
+
+        vi.stubGlobal('fetch', vi.fn(async () => okResponse(subsonicOk({ albumList2: {} }))));
+        await expect(navidromeApi.getAlbumList2(config, 'alphabeticalByName', 10)).resolves.toEqual([]);
+        logged.mockRestore();
+    });
+
+    it('reports a refused album as missing and an auth failure as an error', async () => {
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 500, json: async () => ({}) })));
+        await expect(navidromeApi.getAlbum(config, 'album-1')).resolves.toBeNull();
+
+        vi.stubGlobal('fetch', vi.fn(async () => authFailed()));
+        await expect(navidromeApi.getAlbum(config, 'album-1')).rejects.toMatchObject({ kind: 'auth', code: 40 });
+        await expect(navidromeApi.ping(config)).resolves.toBe(false);
+        logged.mockRestore();
+    });
+
+    it('does not block playback metadata when getSong cannot be reached', async () => {
+        const logged = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.stubGlobal('fetch', vi.fn(async () => {
+            throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+        }));
+        await expect(navidromeApi.getSong(config, 'song-1')).resolves.toBeNull();
+        logged.mockRestore();
+    });
+
+    it('keeps optional extension discovery quiet on HTTP 404', async () => {
+        const logged = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 404, json: async () => ({}) })));
+        await expect(navidromeApi.getOpenSubsonicExtensions(config)).resolves.toEqual([]);
+        logged.mockRestore();
+    });
+
+    it('strips saved stream credentials and rebuilds them from the current config', () => {
+        const streamUrl = 'https://navidrome.test/rest/stream?u=folio&t=token&s=salt&id=song-1&format=raw';
+        const coverUrl = 'https://navidrome.test/rest/getCoverArt?u=folio&t=token&s=salt&id=cover-1&size=600';
+        const carrier = {
+            id: -1,
+            name: 'Song',
+            artists: [],
+            album: { id: 0, name: 'Album', coverUrl },
+            durationMs: 1000,
+            isNavidrome: true,
+            navidromeData: {
+                id: 'song-1',
+                streamUrl,
+                coverArtUrl: coverUrl,
+                albumId: 'album-1',
+                artistId: 'artist-1',
+                path: 'song-1.flac',
+                suffix: 'flac',
+            },
+        } as unknown as SongResult;
+        const queued = { ...carrier, navidromeData: carrier } as SongResult;
+
+        const stored = omitSubsonicAuthFromSong(queued) as SongResult & {
+            navidromeData: SongResult & { navidromeData: { streamUrl: string; coverArtUrl: string } };
+        };
+        const storedStream = new URL(stored.navidromeData.navidromeData.streamUrl);
+        expect(storedStream.searchParams.has('u')).toBe(false);
+        expect(storedStream.searchParams.has('t')).toBe(false);
+        expect(storedStream.searchParams.has('s')).toBe(false);
+        expect(storedStream.searchParams.get('id')).toBe('song-1');
+        expect(storedStream.searchParams.get('format')).toBe('raw');
+        expect(stored.navidromeData.navidromeData.streamUrl.includes('secret')).toBe(false);
+
+        vi.stubGlobal('localStorage', {
+            getItem: (key: string) => (key === 'navidrome_config' ? JSON.stringify(config) : null),
+            setItem: vi.fn(),
+            removeItem: vi.fn(),
+        });
+        const restored = refreshNavidromeSongMediaUrls(stored) as SongResult & {
+            album: { coverUrl: string };
+            navidromeData: SongResult & { navidromeData: { streamUrl: string; coverArtUrl: string } };
+        };
+        const restoredStream = new URL(restored.navidromeData.navidromeData.streamUrl);
+        const restoredCover = new URL(restored.album.coverUrl);
+        expect(restoredStream.searchParams.get('u')).toBe('folio');
+        expect(restoredStream.searchParams.get('t')).toBeTruthy();
+        expect(restoredStream.searchParams.get('s')).toBeTruthy();
+        expect(restoredStream.searchParams.get('id')).toBe('song-1');
+        expect(restoredStream.searchParams.get('format')).toBe('raw');
+        expect(restoredCover.searchParams.get('id')).toBe('cover-1');
+        expect(restoredCover.searchParams.get('size')).toBe('600');
+        expect(restoredStream.toString().includes('secret')).toBe(false);
+        expect(restoredCover.searchParams.get('t')).toBeTruthy();
     });
 });

@@ -286,6 +286,11 @@ export type LibraryNavidromeHomeSnapshot = {
     /** 读取时的服务器配置；没有配置时为 null（首页显示「去设置」）。 */
     config: NavidromeConfig | null;
     isLoading: boolean;
+    /**
+     * 这次没读成的原因。auth 是口令被拒绝，network 是超时或连不上，unavailable 是别的读失败。
+     * null 是读成了，或还没读。空列表不再拿来表示这三种失败。
+     */
+    loadError: 'auth' | 'network' | 'unavailable' | null;
     data: LibraryNavidromeHomeData;
 };
 

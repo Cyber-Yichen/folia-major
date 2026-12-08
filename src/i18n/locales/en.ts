@@ -5707,6 +5707,8 @@ export default {
     "testing": "Connecting...",
     "connectionSuccess": "Connection successful",
     "connectionFailed": "Connection failed",
+    "authFailed": "The server rejected the username or password.",
+    "libraryReadFailed": "Could not read the Navidrome library.",
     "notConfigured": "Navidrome not configured",
     "configureInSettings": "Please configure the server in Help/Options",
     "goToSettings": "Go to Settings",

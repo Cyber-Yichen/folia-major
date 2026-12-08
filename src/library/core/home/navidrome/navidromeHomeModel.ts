@@ -42,6 +42,17 @@ export const navidromeSectionEmptyKey = (section: NavidromeHomeSection): string 
             : 'navidrome.noAlbumsFound'
 );
 
+/** 概览没读成时用失败文案，不用「没有专辑」。loadError 为 null 才是真的空。 */
+export const navidromeHomeEmptyKey = (
+    section: NavidromeHomeSection,
+    loadError: 'auth' | 'network' | 'unavailable' | null,
+): string => {
+    if (loadError === 'auth') return 'navidrome.authFailed';
+    if (loadError === 'network') return 'navidrome.connectionFailed';
+    if (loadError === 'unavailable') return 'navidrome.libraryReadFailed';
+    return navidromeSectionEmptyKey(section);
+};
+
 /** Navidrome 封面 id → URL（navidromeApi.getCoverArtUrl 绑好当前配置）。 */
 export type NavidromeCoverArtUrl = (coverArtId: string, size?: number) => string;
 

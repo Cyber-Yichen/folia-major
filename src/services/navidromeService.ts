@@ -30,6 +30,14 @@ import {
     NavidromeServerProfile,
 } from '../types/navidrome';
 import md5 from 'blueimp-md5';
+import {
+    NavidromeRequestError,
+    SUBSONIC_REQUEST_TIMEOUT_MS,
+    isNavidromeAuthOrNetworkError,
+    navidromeFailure,
+    navidromeHttpError,
+    subsonicStatusError,
+} from './navidromeRequest';
 
 // LocalStorage key for config
 const CONFIG_KEY = 'navidrome_config';
@@ -211,12 +219,24 @@ const fetchSubsonic = async <T>(
         });
     }
 
-    const response = await fetch(url.toString());
+    let response: Response;
+    try {
+        response = await fetch(url.toString(), {
+            signal: AbortSignal.timeout(SUBSONIC_REQUEST_TIMEOUT_MS),
+        });
+    } catch (error) {
+        throw navidromeFailure(error);
+    }
     if (!response.ok) {
-        throw new Error(`HTTP error: ${response.status}`);
+        throw navidromeHttpError(response.status);
     }
 
-    return response.json();
+    try {
+        return await response.json();
+    } catch (error) {
+        console.error('[Navidrome] Response was not JSON:', error);
+        throw new NavidromeRequestError('http', 'Navidrome returned a response that is not JSON', response.status);
+    }
 };
 
 const buildNavidromeCapabilities = (
@@ -261,11 +281,14 @@ export const navidromeApi = {
     getOpenSubsonicExtensions: async (config: NavidromeConfig): Promise<OpenSubsonicExtension[]> => {
         try {
             const res = await fetchSubsonic<OpenSubsonicExtensionsResponse>(config, 'getOpenSubsonicExtensions');
+            const failure = subsonicStatusError(res);
+            if (failure?.kind === 'auth') throw failure;
             if (res['subsonic-response'].status === 'ok') {
                 return res['subsonic-response'].openSubsonicExtensions || [];
             }
         } catch (e) {
             console.warn('[Navidrome] getOpenSubsonicExtensions failed:', e);
+            if (isNavidromeAuthOrNetworkError(e)) throw e;
         }
         return [];
     },
@@ -275,11 +298,14 @@ export const navidromeApi = {
             const res = await fetchSubsonic<UserResponse>(config, 'getUser', {
                 username: config.username,
             });
+            const failure = subsonicStatusError(res);
+            if (failure?.kind === 'auth') throw failure;
             if (res['subsonic-response'].status === 'ok') {
                 return res['subsonic-response'].user || null;
             }
         } catch (e) {
             console.warn('[Navidrome] getUser failed:', e);
+            if (isNavidromeAuthOrNetworkError(e)) throw e;
         }
         return null;
     },
@@ -287,11 +313,14 @@ export const navidromeApi = {
     getMusicFolders: async (config: NavidromeConfig) => {
         try {
             const res = await fetchSubsonic<MusicFoldersResponse>(config, 'getMusicFolders');
+            const failure = subsonicStatusError(res);
+            if (failure?.kind === 'auth') throw failure;
             if (res['subsonic-response'].status === 'ok') {
                 return res['subsonic-response'].musicFolders?.musicFolder || [];
             }
         } catch (e) {
             console.warn('[Navidrome] getMusicFolders failed:', e);
+            if (isNavidromeAuthOrNetworkError(e)) throw e;
         }
         return [];
     },
@@ -299,11 +328,14 @@ export const navidromeApi = {
     getLicense: async (config: NavidromeConfig) => {
         try {
             const res = await fetchSubsonic<LicenseResponse>(config, 'getLicense');
+            const failure = subsonicStatusError(res);
+            if (failure?.kind === 'auth') throw failure;
             if (res['subsonic-response'].status === 'ok') {
                 return res['subsonic-response'].license || null;
             }
         } catch (e) {
             console.warn('[Navidrome] getLicense failed:', e);
+            if (isNavidromeAuthOrNetworkError(e)) throw e;
         }
         return null;
     },
@@ -349,24 +381,27 @@ export const navidromeApi = {
                 size: size.toString(),
                 offset: offset.toString(),
             });
-            if (res['subsonic-response'].status === 'ok') {
-                return res['subsonic-response'].albumList2?.album || [];
-            }
+            const failure = subsonicStatusError(res);
+            if (failure) throw failure;
+            return res['subsonic-response'].albumList2?.album || [];
         } catch (e) {
             console.error('[Navidrome] getAlbumList2 failed:', e);
+            throw e instanceof NavidromeRequestError ? e : navidromeFailure(e);
         }
-        return [];
     },
 
     // Get album details with songs
     getAlbum: async (config: NavidromeConfig, id: string): Promise<SubsonicAlbum | null> => {
         try {
             const res = await fetchSubsonic<AlbumResponse>(config, 'getAlbum', { id });
+            const failure = subsonicStatusError(res);
+            if (failure?.kind === 'auth') throw failure;
             if (res['subsonic-response'].status === 'ok') {
                 return res['subsonic-response'].album;
             }
         } catch (e) {
             console.error('[Navidrome] getAlbum failed:', e);
+            if (isNavidromeAuthOrNetworkError(e)) throw e;
         }
         return null;
     },
@@ -374,23 +409,26 @@ export const navidromeApi = {
     getPlaylists: async (config: NavidromeConfig): Promise<SubsonicPlaylist[]> => {
         try {
             const res = await fetchSubsonic<PlaylistsResponse>(config, 'getPlaylists');
-            if (res['subsonic-response'].status === 'ok') {
-                return res['subsonic-response'].playlists?.playlist || [];
-            }
+            const failure = subsonicStatusError(res);
+            if (failure) throw failure;
+            return res['subsonic-response'].playlists?.playlist || [];
         } catch (e) {
             console.error('[Navidrome] getPlaylists failed:', e);
+            throw e instanceof NavidromeRequestError ? e : navidromeFailure(e);
         }
-        return [];
     },
 
     getPlaylist: async (config: NavidromeConfig, id: string): Promise<SubsonicPlaylist | null> => {
         try {
             const res = await fetchSubsonic<PlaylistResponse>(config, 'getPlaylist', { id });
+            const failure = subsonicStatusError(res);
+            if (failure?.kind === 'auth') throw failure;
             if (res['subsonic-response'].status === 'ok') {
                 return res['subsonic-response'].playlist;
             }
         } catch (e) {
             console.error('[Navidrome] getPlaylist failed:', e);
+            if (isNavidromeAuthOrNetworkError(e)) throw e;
         }
         return null;
     },
@@ -459,11 +497,14 @@ export const navidromeApi = {
             const res = await fetchSubsonic<RandomSongsResponse>(config, 'getRandomSongs', {
                 size: size.toString(),
             });
+            const failure = subsonicStatusError(res);
+            if (failure?.kind === 'auth') throw failure;
             if (res['subsonic-response'].status === 'ok') {
                 return res['subsonic-response'].randomSongs?.song || [];
             }
         } catch (e) {
             console.error('[Navidrome] getRandomSongs failed:', e);
+            if (isNavidromeAuthOrNetworkError(e)) throw e;
         }
         return null;
     },
@@ -472,11 +513,14 @@ export const navidromeApi = {
     getStarred2: async (config: NavidromeConfig): Promise<SubsonicSong[] | null> => {
         try {
             const res = await fetchSubsonic<Starred2Response>(config, 'getStarred2');
+            const failure = subsonicStatusError(res);
+            if (failure?.kind === 'auth') throw failure;
             if (res['subsonic-response'].status === 'ok') {
                 return res['subsonic-response'].starred2?.song || [];
             }
         } catch (e) {
             console.error('[Navidrome] getStarred2 failed:', e);
+            if (isNavidromeAuthOrNetworkError(e)) throw e;
         }
         return null;
     },
@@ -527,24 +571,27 @@ export const navidromeApi = {
     getArtists: async (config: NavidromeConfig): Promise<SubsonicArtist[]> => {
         try {
             const res = await fetchSubsonic<ArtistsIndexResponse>(config, 'getArtists');
-            if (res['subsonic-response'].status === 'ok') {
-                const indexes = res['subsonic-response'].artists?.index || [];
-                return indexes.flatMap(index => index.artist || []);
-            }
+            const failure = subsonicStatusError(res);
+            if (failure) throw failure;
+            const indexes = res['subsonic-response'].artists?.index || [];
+            return indexes.flatMap(index => index.artist || []);
         } catch (e) {
             console.error('[Navidrome] getArtists failed:', e);
+            throw e instanceof NavidromeRequestError ? e : navidromeFailure(e);
         }
-        return [];
     },
 
     getArtist: async (config: NavidromeConfig, id: string): Promise<(SubsonicArtist & { album?: SubsonicAlbum[]; }) | null> => {
         try {
             const res = await fetchSubsonic<ArtistResponse>(config, 'getArtist', { id });
+            const failure = subsonicStatusError(res);
+            if (failure?.kind === 'auth') throw failure;
             if (res['subsonic-response'].status === 'ok') {
                 return res['subsonic-response'].artist;
             }
         } catch (e) {
             console.error('[Navidrome] getArtist failed:', e);
+            if (isNavidromeAuthOrNetworkError(e)) throw e;
         }
         return null;
     },
@@ -607,11 +654,14 @@ export const navidromeApi = {
                 artist,
                 title,
             });
+            const failure = subsonicStatusError(res);
+            if (failure?.kind === 'auth') throw failure;
             if (res['subsonic-response'].status === 'ok' && res['subsonic-response'].lyrics?.value) {
                 return res['subsonic-response'].lyrics.value;
             }
         } catch (e) {
             console.error('[Navidrome] getLyrics failed:', e);
+            if (isNavidromeAuthOrNetworkError(e)) throw e;
         }
         return null;
     },
@@ -626,11 +676,14 @@ export const navidromeApi = {
                 id,
                 enhanced: true,
             });
+            const failure = subsonicStatusError(res);
+            if (failure?.kind === 'auth') throw failure;
             if (res['subsonic-response'].status === 'ok' && res['subsonic-response'].lyricsList?.structuredLyrics) {
                 return res['subsonic-response'].lyricsList.structuredLyrics;
             }
         } catch (e) {
             console.error('[Navidrome] getLyricsBySongId failed:', e);
+            if (isNavidromeAuthOrNetworkError(e)) throw e;
         }
         return null;
     },
@@ -654,13 +707,13 @@ export const navidromeApi = {
                 songOffset: songOffset.toString(),
                 albumOffset: albumOffset.toString(),
             });
-            if (res['subsonic-response'].status === 'ok') {
-                return res['subsonic-response'].searchResult3 || {};
-            }
+            const failure = subsonicStatusError(res);
+            if (failure) throw failure;
+            return res['subsonic-response'].searchResult3 || {};
         } catch (e) {
             console.error('[Navidrome] search failed:', e);
+            throw e instanceof NavidromeRequestError ? e : navidromeFailure(e);
         }
-        return {};
     },
 
     // Convert SubsonicSong to NavidromeSong (for playback)

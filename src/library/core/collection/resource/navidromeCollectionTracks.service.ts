@@ -42,9 +42,9 @@ export const toNavidromeAlbumDetail = (config: NavidromeConfig, album: SubsonicA
 });
 
 // Loads Navidrome tracks for GridView without moving Navidrome service logic into GridView itself.
-// `failed` says that a read brought nothing back (the service answers nothing for such a read,
-// it does not throw), or that no server is set up to read from: the tracks are then not the
-// whole collection. An artist's tracks may still be those of the albums that were read.
+// `failed` says that a read brought nothing back, or that no server is set up to read from: the
+// tracks are then not the whole collection. An artist's tracks may still be those of the albums
+// that were read. Auth and network failures throw, so they are not stored as an empty collection.
 // `detail` is the album's own information, for an album that was read.
 export const resolveNavidromeGridViewTracks = async (
     descriptor: NavidromeGridViewCollectionDescriptor
