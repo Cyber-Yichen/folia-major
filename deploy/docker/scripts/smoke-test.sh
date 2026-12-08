@@ -13,7 +13,7 @@ export FOLIA_HTTP_PORT="${FOLIA_HTTP_PORT:-18080}"
 export FOLIA_SYNC_BIND=127.0.0.1
 export FOLIA_SYNC_PORT="${FOLIA_SYNC_PORT:-13000}"
 export FOLIA_SYNC_DATA_DIR="$sync_data_dir"
-export SYNC_TOKEN="${SYNC_TOKEN:-docker-smoke-token}"
+export SYNC_TOKEN="${SYNC_TOKEN:-docker-smoke-token-0123456789abcdef}"
 # provider 与 AI 密钥固定下来，否则宿主机上碰巧存在的值会改变下面两条断言的预期。
 export FOLIA_AI_PROVIDER=gemini
 export GEMINI_API_KEY=

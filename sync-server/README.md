@@ -16,7 +16,7 @@
 
 | Token | 用途 | 是否必填 | 推荐长度 | 忘记了怎么办 |
 | --- | --- | --- | --- | --- |
-| `SYNC_TOKEN` | 用于客户端鉴权。Folia 客户端必须拥有此 Token 才能读取和覆盖同步数据。 | **必填** | 8 ~ 32 位随机字符 | 重新生成并覆盖环境变量 |
+| `SYNC_TOKEN` | 用于客户端鉴权。Folia 客户端必须拥有此 Token 才能读取和覆盖同步数据。 | **必填** | 至少 32 位随机字符 | 重新生成并覆盖环境变量 |
 | `DASHBOARD_TOKEN` | 用于在浏览器中查看服务状态和数据库统计（防扫描的隐藏看板）。 | 选填 | 16 位以上的随机字符 | 重新生成并覆盖环境变量 |
 
 ### 如何生成高强度 Token？
@@ -42,7 +42,7 @@ openssl rand -hex 16
 ```
 
 > [!WARNING]  
-> 为防止被扫描器字典爆破，服务端**强制要求 `SYNC_TOKEN` 的长度必须大于等于 8 位**，否则服务将拒绝启动（或持续报错）。
+> 为防止被扫描器字典爆破，服务端**强制要求 `SYNC_TOKEN` 的长度必须大于等于 32 位**，否则服务将拒绝启动（或持续报错）。已有短口令的部署需要换成新令牌。
 > 对于暴露在公网的服务，强烈建议在边缘层（如 Cloudflare WAF 或 Nginx）配置 **Rate Limiting (频率限制)** 防范高频猜测攻击。
 
 ---
@@ -179,7 +179,7 @@ database_id = "replace-with-your-d1-database-id"
 
 先准备两个 Token：
 
-- `SYNC_TOKEN`：必填，至少 8 位
+- `SYNC_TOKEN`：必填，至少 32 位
 - `DASHBOARD_TOKEN`：建议自行生成一个 16 位以上随机字符串
 
 然后执行：
@@ -229,7 +229,7 @@ touch .env
 在同级目录下新建 `.env` 文件，配置 Token：
 
 ```env
-# 必填：客户端鉴权 Token (至少 8 位)
+# 必填：客户端鉴权 Token (至少 32 位)
 SYNC_TOKEN="你的_SYNC_TOKEN"
 
 # 选填：网页看板访问 Token (至少 16 位)
@@ -259,7 +259,7 @@ docker compose -f deploy/docker/compose.sync.yaml up -d --build
 在 `sync-server` 目录下创建一个 `.env` 文件，填入你的 Token 和配置：
 
 ```env
-# 必填：客户端同步密钥（最少 8 位）
+# 必填：客户端同步密钥（最少 32 位）
 SYNC_TOKEN="你的_SYNC_TOKEN"
 
 # 选填：网页看板的访问密钥
@@ -267,6 +267,12 @@ DASHBOARD_TOKEN="你的_DASHBOARD_TOKEN"
 
 # 选填：服务运行端口（默认 3000）
 PORT=3000
+
+# 选填：监听地址。默认 127.0.0.1。给别的机器用时改成 0.0.0.0，并放在 TLS 反代后面。
+SYNC_HOST=127.0.0.1
+
+# 选填：允许的浏览器来源，逗号分隔。桌面版（Origin: null）默认可连。网页版填自己的来源。`*` 恢复任意来源。
+# SYNC_CORS_ORIGINS=https://folia.example
 
 # 选填：SQLite 数据库保存路径（默认在当前目录生成 folia-sync.db）
 DB_PATH="./folia-sync.db"
@@ -293,7 +299,7 @@ https://folia-sync.example.workers.dev
 http://127.0.0.1:13000
 ```
 
-`SYNC_TOKEN` 通过 `Authorization: Bearer <SYNC_TOKEN>` 发送。除 `GET /health` 外，API 均需要鉴权；根路径 `/?token=<DASHBOARD_TOKEN>` 是只读网页看板，不是客户端 API。
+`SYNC_TOKEN` 通过 `Authorization: Bearer <SYNC_TOKEN>` 发送。除 `GET /health` 外，API 均需要鉴权。根路径是只读网页看板，不是客户端 API：可以用 `Authorization: Bearer <DASHBOARD_TOKEN>`，也可以用 `/?token=<DASHBOARD_TOKEN>` 打开一次，服务会换成 HttpOnly cookie 并去掉地址栏里的 token。浏览器跨域默认不放行任意网站；桌面版的 `Origin: null` 可以连，网页版把自己的来源写进 `SYNC_CORS_ORIGINS`。Node 进程默认只听 `127.0.0.1`（`SYNC_HOST` 可改）。Docker 镜像在容器内听 `0.0.0.0`，宿主机是否对局域网开放由 `FOLIA_SYNC_BIND` 决定。
 
 当前 API：
 

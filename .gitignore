@@ -29,6 +29,10 @@ dist-mod-packs/
 
 .vercel
 .env*.local
+# Bare .env files are secrets (API keys, SYNC_TOKEN). Templates named .env.example stay tracked.
+.env
+.env.*
+!.env.example
 
 dev-dist/
 example/

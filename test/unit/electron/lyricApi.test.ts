@@ -9,7 +9,8 @@ const { createLyricApi, sanitizeLyricData } = require('../../../electron/lyricAp
     createLyricApi: (options: Record<string, unknown>) => {
         buildStatus: () => { running: boolean };
         publishLyricData: (lyrics: unknown, offset?: number, clipStartMs?: number) => boolean;
-        setEnabled: (enabled: boolean) => Promise<{ enabled: boolean; running: boolean; url: string | null }>;
+        setEnabled: (enabled: boolean) => Promise<{ enabled: boolean; running: boolean; url: string | null; authRequired: boolean }>;
+        setToken: (token: string) => { authRequired: boolean };
         stop: () => Promise<unknown>;
     };
     sanitizeLyricData: (lyrics: unknown, offset?: number, clipStartMs?: number) => unknown;
@@ -42,13 +43,25 @@ const createStore = () => {
     };
 };
 
-const getJson = (url: string) => new Promise<{ body: unknown; headers: http.IncomingHttpHeaders }>((resolve, reject) => {
-    http.get(url, response => {
+const getJson = (url: string, headers: Record<string, string> = {}) => new Promise<{ status: number; body: unknown; headers: http.IncomingHttpHeaders }>((resolve, reject) => {
+    const target = new URL(url);
+    const request = http.request({
+        hostname: target.hostname,
+        port: target.port,
+        path: `${target.pathname}${target.search}`,
+        headers,
+    }, response => {
         let body = '';
         response.setEncoding('utf8');
         response.on('data', chunk => { body += chunk; });
-        response.on('end', () => resolve({ body: JSON.parse(body), headers: response.headers }));
-    }).on('error', reject);
+        response.on('end', () => resolve({
+            status: response.statusCode ?? 0,
+            body: body ? JSON.parse(body) : null,
+            headers: response.headers,
+        }));
+    });
+    request.on('error', reject);
+    request.end();
 });
 
 describe('desktop lyric API', () => {
@@ -94,7 +107,7 @@ describe('desktop lyric API', () => {
         activeApis.push(api);
 
         const status = await api.setEnabled(true);
-        expect(status).toMatchObject({ enabled: true, running: true });
+        expect(status).toMatchObject({ enabled: true, running: true, authRequired: false });
         expect((await getJson(`${status.url}`)).body).toBeNull();
 
         api.publishLyricData({
@@ -128,6 +141,33 @@ describe('desktop lyric API', () => {
         // The same lyrics moved on to the whole song: published again with no clip start.
         api.publishLyricData(lyrics, -250, 0);
         expect((await getJson(`${status.url}`)).body).toMatchObject({ offset: -250, clipStartMs: 0 });
+    });
+
+    it('requires a token once one is set, and still allows an empty token', async () => {
+        const port = await getFreePort();
+        const api = createLyricApi({
+            store: createStore(),
+            getMainWindow: () => null,
+            enabledSettingKey: 'TEST_LYRIC_API_ENABLED',
+            tokenSettingKey: 'TEST_LYRIC_API_TOKEN',
+            port,
+        });
+        activeApis.push(api);
+        const status = await api.setEnabled(true);
+        api.publishLyricData({ lines: [{ fullText: 'Line', startTime: 0, endTime: 1, words: [] }] });
+
+        expect(() => api.setToken('too-short')).toThrow(/16 characters/);
+        expect((await getJson(status.url!)).status).toBe(200);
+
+        const token = '0123456789abcdef';
+        expect(api.setToken(token)).toMatchObject({ authRequired: true });
+        expect((await getJson(status.url!)).status).toBe(401);
+        expect((await getJson(status.url!, { Authorization: `Bearer ${token}` })).status).toBe(200);
+        expect((await getJson(`${status.url}?token=${token}`)).status).toBe(200);
+        expect((await getJson(status.url!, { Authorization: 'Bearer wrong-token-value' })).status).toBe(401);
+
+        expect(api.setToken('')).toMatchObject({ authRequired: false });
+        expect((await getJson(status.url!)).status).toBe(200);
     });
 
     it('publishes 0 for a clip start that is missing, negative or not a number', () => {

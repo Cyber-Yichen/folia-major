@@ -151,7 +151,9 @@ services:
     environment:
       PORT: "3000"
       DB_PATH: /app/data/folia-sync.db
-      SYNC_TOKEN: ${SYNC_TOKEN:?Set SYNC_TOKEN to at least 8 characters}
+      SYNC_TOKEN: ${SYNC_TOKEN:?Set SYNC_TOKEN to at least 32 characters}
+      # The process must accept the published port. FOLIA_SYNC_BIND chooses which host address publishes it.
+      SYNC_HOST: "0.0.0.0"
       DASHBOARD_TOKEN: ${DASHBOARD_TOKEN:-}
     ports:
       - "${FOLIA_SYNC_BIND:-0.0.0.0}:${FOLIA_SYNC_PORT:-13000}:3000"

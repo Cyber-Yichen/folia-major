@@ -70,7 +70,7 @@ const PREVIEW = 'https://cdn.example/preview.mp3';
 const WHOLE = 'https://cdn.example/whole.mp3';
 
 const publish = vi.fn((..._args: unknown[]) => Promise.resolve(true));
-const enabledStatus = { enabled: true, running: true, port: 32109, url: 'http://127.0.0.1:32109/v1/lyric', error: null };
+const enabledStatus = { enabled: true, running: true, port: 32109, url: 'http://127.0.0.1:32109/v1/lyric', authRequired: false, error: null };
 
 const render = (props: { lyrics?: unknown; offset?: number; audioSrc: string | null }) => {
     react.begin();

@@ -11,6 +11,7 @@
 //     unknown or revoked key, revoked mod, malformed file).
 // The state only labels a mod. It never enables one or skips the native enable
 // confirmation: a signed mod is still trusted code with the app's full rights.
+// A Node entry is loaded with require() in this process. The signature does not sandbox it.
 //
 // The signed digest is deliberately NOT the trust digest in modDigest.cjs. The
 // signer and the user's machine must agree on it byte for byte, so it avoids

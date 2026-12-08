@@ -1,3 +1,4 @@
+const http = require('http');
 const { keepServerErrorsLogged, waitUntilListening } = require('./backendLifecycle.cjs');
 
 // sources/qq/main/qqApiStartup.cjs
@@ -8,6 +9,61 @@ const { keepServerErrorsLogged, waitUntilListening } = require('./backendLifecyc
 // package from the archive with a dynamic import.
 
 const QQ_API_MODULE = '@yakult-green-tea/qq-music-api';
+const LOOPBACK_HOST = '127.0.0.1';
+
+// The package calls app.listen(port) with no host, which binds every interface. Only a port-only
+// listen is rewritten; a call that already names a host is left alone and checked after it binds.
+function rewriteListenArguments(args) {
+  if (!Array.isArray(args) || args.length === 0) {
+    return args;
+  }
+
+  const first = args[0];
+  if (first && typeof first === 'object') {
+    if (
+      typeof first.port === 'undefined'
+      || first.host != null
+      || first.hostname != null
+      || first.path != null
+      || first.fd != null
+    ) {
+      return args;
+    }
+    return [{ ...first, host: LOOPBACK_HOST }, ...args.slice(1)];
+  }
+
+  const portOnly = typeof first === 'number' || (typeof first === 'string' && /^\d+$/.test(first));
+  if (!portOnly) {
+    return args;
+  }
+
+  const second = args[1];
+  if (second === undefined || typeof second === 'function') {
+    return [first, LOOPBACK_HOST, ...args.slice(1)];
+  }
+
+  return args;
+}
+
+function isLoopbackBindAddress(address) {
+  if (!address || typeof address === 'string' || typeof address.address !== 'string') {
+    return false;
+  }
+
+  const host = address.address.toLowerCase();
+  return host === '127.0.0.1' || host === '::1' || host === '::ffff:127.0.0.1';
+}
+
+// Installed only while the package is loading, then put back, so later servers in this process are untouched.
+function installLoopbackListen() {
+  const original = http.Server.prototype.listen;
+  http.Server.prototype.listen = function listenOnLoopback(...args) {
+    return original.apply(this, rewriteListenArguments(args));
+  };
+  return () => {
+    http.Server.prototype.listen = original;
+  };
+}
 
 function getErrorMessage(error) {
   if (error instanceof Error && error.message) {
@@ -104,7 +160,20 @@ async function startQqApi(options = {}) {
     );
   }
 
-  await waitUntilListening(server);
+  try {
+    await waitUntilListening(server);
+    // A stand-in used by tests may not report an address. A real server must be on loopback.
+    if (typeof server.address === 'function' && !isLoopbackBindAddress(server.address())) {
+      const bound = server.address();
+      const shown = bound && typeof bound === 'object' && bound.address ? bound.address : 'unknown';
+      const error = new Error(`QQ API must listen on 127.0.0.1, but it bound ${shown}`);
+      error.code = 'QQ_API_NOT_LOOPBACK';
+      throw error;
+    }
+  } catch (error) {
+    await closeServer(server);
+    throw error;
+  }
 
   // Once bound, later socket errors must not take the main process down with an unhandled 'error'.
   keepServerErrorsLogged(server, 'QQ API');
@@ -145,6 +214,7 @@ async function loadWithEnvironment({ port, stateFilePath, authSessionRepository,
     env.QQ_AUTH_STATE_PATH = stateFilePath;
   }
 
+  const restoreListen = installLoopbackListen();
   let qqApi;
   try {
     qqApi = await loadModule(moduleId);
@@ -175,6 +245,7 @@ async function loadWithEnvironment({ port, stateFilePath, authSessionRepository,
     throw error;
   } finally {
     restore();
+    restoreListen();
   }
 
   return qqApi;
@@ -185,5 +256,7 @@ module.exports = {
   getErrorMessage,
   isModuleNotFound,
   inEnvWindow,
+  isLoopbackBindAddress,
+  rewriteListenArguments,
   startQqApi,
 };

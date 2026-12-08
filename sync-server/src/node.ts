@@ -1,6 +1,7 @@
 import { serve } from '@hono/node-server';
 import { D1Emulator } from './d1-emulator.js';
 import app from './app.js';
+import { MIN_SYNC_TOKEN_LENGTH, resolveSyncHost, syncTokenError } from './security.js';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -39,10 +40,12 @@ if (!SYNC_TOKEN) {
   process.exit(1);
 }
 
-if (SYNC_TOKEN.length < 8) {
-  console.error('\x1b[31m[ERROR]\x1b[0m SYNC_TOKEN is too weak. Must be at least 8 characters long.');
+if (SYNC_TOKEN.length < MIN_SYNC_TOKEN_LENGTH) {
+  console.error(`\x1b[31m[ERROR]\x1b[0m ${syncTokenError()}`);
   process.exit(1);
 }
+
+const HOST = resolveSyncHost(process.env.SYNC_HOST);
 
 const db = new D1Emulator(DB_PATH);
 
@@ -66,10 +69,13 @@ try {
 
 console.log(logo);
 console.log(`\x1b[32m[Folia Sync Server]\x1b[0m Starting Node.js standalone server (v${version})...`);
-console.log(`- Port: \x1b[33m${PORT}\x1b[0m`);
+console.log(`- Listen: \x1b[33m${HOST}:${PORT}\x1b[0m`);
 console.log(`- Database: \x1b[33m${DB_PATH}\x1b[0m`);
+if (HOST === '0.0.0.0' || HOST === '::') {
+  console.log('- Bind: every interface. Put TLS in front, or set SYNC_HOST=127.0.0.1.');
+}
 if (DASHBOARD_TOKEN) {
-  console.log(`- Dashboard: \x1b[36mhttp://localhost:${PORT}/?token=${DASHBOARD_TOKEN}\x1b[0m`);
+  console.log('- Dashboard: enabled. Open / with Authorization: Bearer, or /?token= once. The token is not printed here.');
 } else {
   console.log(`- Dashboard: Disabled (DASHBOARD_TOKEN not set)`);
 }
@@ -79,6 +85,8 @@ serve({
     FOLIA_SYNC_DB: db,
     SYNC_TOKEN,
     DASHBOARD_TOKEN,
+    SYNC_CORS_ORIGINS: process.env.SYNC_CORS_ORIGINS,
   }),
+  hostname: HOST,
   port: PORT,
 });

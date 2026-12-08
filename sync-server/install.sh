@@ -37,19 +37,28 @@ echo ""
 setup_env_token() {
     if [ ! -f .env ]; then
         echo -e "${CYAN}==========================================${RESET}"
-        echo -ne "${YELLOW}请输入用于客户端鉴权的 SYNC_TOKEN (建议>=8位): ${RESET}"
-        read sync_token
+        sync_token=""
+        while [ "${#sync_token}" -lt 32 ]; do
+            echo -ne "${YELLOW}请输入用于客户端鉴权的 SYNC_TOKEN (至少32位): ${RESET}"
+            read sync_token
+            if [ "${#sync_token}" -lt 32 ]; then
+                echo -e "${RED}[!] SYNC_TOKEN 至少 32 位。${RESET}"
+            fi
+        done
         # Generate a 32-character hex dashboard token
         dashboard_token=$(node -e "console.log(require('crypto').randomBytes(16).toString('hex'))" 2>/dev/null || echo $RANDOM$RANDOM$RANDOM$RANDOM)
         echo "SYNC_TOKEN=$sync_token" > .env
         echo "DASHBOARD_TOKEN=$dashboard_token" >> .env
         echo "PORT=3000" >> .env
         echo "DB_PATH=./folia-sync.db" >> .env
+        # Node listens on loopback unless this is widened. Docker compose sets 0.0.0.0 inside the container.
+        echo "SYNC_HOST=127.0.0.1" >> .env
         echo -e "${GREEN}[*] .env 文件创建成功。${RESET}"
         echo -e "${CYAN}==========================================${RESET}"
         echo -e "${BOLD}${YELLOW}[!] 系统已为你自动生成网页看板 DASHBOARD_TOKEN：${RESET}"
         echo -e "${BOLD}${GREEN}[!] $dashboard_token${RESET}"
         echo -e "${BOLD}${RED}[!] 请务必妥善保存该 Token，你将需要它来访问网页看板。${RESET}"
+        echo -e "${BOLD}${YELLOW}[!] Node 默认只听 127.0.0.1。要给别的机器连，把 .env 里的 SYNC_HOST 改成 0.0.0.0，并放在 TLS 反代后面。${RESET}"
         echo -e "${CYAN}==========================================${RESET}"
     else
         echo -e "${YELLOW}[*] .env 文件已存在，跳过创建。${RESET}"
@@ -206,8 +215,14 @@ case $deploy_choice in
         sed -i.bak "s/replace-with-your-d1-database-id/$db_id/g" wrangler.local.toml && rm -f wrangler.local.toml.bak
         
         echo -e "${CYAN}==========================================${RESET}"
-        echo -ne "${YELLOW}请输入用于客户端鉴权的 SYNC_TOKEN (至少8位): ${RESET}"
-        read cf_sync_token
+        cf_sync_token=""
+        while [ "${#cf_sync_token}" -lt 32 ]; do
+            echo -ne "${YELLOW}请输入用于客户端鉴权的 SYNC_TOKEN (至少32位): ${RESET}"
+            read cf_sync_token
+            if [ "${#cf_sync_token}" -lt 32 ]; then
+                echo -e "${RED}[!] SYNC_TOKEN 至少 32 位。${RESET}"
+            fi
+        done
         
         echo -e "${CYAN}[*] 正在将 SYNC_TOKEN 注入 Cloudflare 环境变量...${RESET}"
         echo "$cf_sync_token" | npx wrangler secret put SYNC_TOKEN --config wrangler.local.toml

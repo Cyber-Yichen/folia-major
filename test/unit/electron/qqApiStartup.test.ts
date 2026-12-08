@@ -3,10 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 // test/unit/electron/qqApiStartup.test.ts
 
-const { QQ_API_MODULE, isModuleNotFound, inEnvWindow, startQqApi } = require('../../../sources/qq/main/qqApiStartup.cjs') as {
+const { QQ_API_MODULE, isLoopbackBindAddress, isModuleNotFound, inEnvWindow, rewriteListenArguments, startQqApi } = require('../../../sources/qq/main/qqApiStartup.cjs') as {
     QQ_API_MODULE: string;
     inEnvWindow: <T>(run: () => T | Promise<T>, waitMs?: number) => Promise<T>;
+    isLoopbackBindAddress: (address: unknown) => boolean;
     isModuleNotFound: (error: unknown) => boolean;
+    rewriteListenArguments: (args: unknown[]) => unknown[];
     startQqApi: (options: Record<string, unknown>) => Promise<{
         port: number;
         stateFilePath: string | null;
@@ -28,6 +30,9 @@ class FakeServer extends EventEmitter {
     listening = false;
 
     closeCalls = 0;
+
+    // Absent on the stand-in. A real http.Server always has it; the startup helper checks it then.
+    address?: () => { address: string; port: number };
 
     bind() {
         this.listening = true;
@@ -302,5 +307,30 @@ describe('QQ API startup', () => {
     it('refuses to start without a port', async () => {
         await expect(startQqApi({ loadModule: vi.fn(), env: {} }))
             .rejects.toThrow(/port is required/);
+    });
+
+    it('rewrites a port-only listen onto 127.0.0.1 and leaves a named host alone', () => {
+        const callback = () => {};
+        expect(rewriteListenArguments([3300, callback])).toEqual([3300, '127.0.0.1', callback]);
+        expect(rewriteListenArguments([3300])).toEqual([3300, '127.0.0.1']);
+        expect(rewriteListenArguments([{ port: 3300 }, callback])[0]).toMatchObject({ port: 3300, host: '127.0.0.1' });
+        expect(rewriteListenArguments([3300, '0.0.0.0', callback])).toEqual([3300, '0.0.0.0', callback]);
+        expect(isLoopbackBindAddress({ address: '127.0.0.1' })).toBe(true);
+        expect(isLoopbackBindAddress({ address: '::1' })).toBe(true);
+        expect(isLoopbackBindAddress({ address: '0.0.0.0' })).toBe(false);
+    });
+
+    it('closes and rejects when the package bound something other than loopback', async () => {
+        const server = new FakeServer();
+        server.address = () => ({ address: '0.0.0.0', port: 45123 });
+
+        await expect(startQqApi({
+            port: 45123,
+            loadModule: moduleThatBinds(server),
+            env: {},
+        })).rejects.toThrow(/127\.0\.0\.1/);
+
+        expect(server.closeCalls).toBe(1);
+        expect(server.listening).toBe(false);
     });
 });

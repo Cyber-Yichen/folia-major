@@ -38,7 +38,7 @@ openssl rand -hex 32
 
 ```env
 FOLIA_IMAGE_NAMESPACE=papersman
-SYNC_TOKEN=粘贴至少八位的随机字符串
+SYNC_TOKEN=粘贴至少32位的随机字符串
 ```
 
 未填写 `FOLIA_STACK_VERSION` 和 `FOLIA_SYNC_VERSION` 时，Compose 自动使用 `latest`。
@@ -76,9 +76,9 @@ docker compose ps
 | `NAVIDROME_URL` / `NAVIDROME_USERNAME` / `NAVIDROME_PASSWORD` | 空 | 三项都填后，任何新打开的浏览器自动登录这个 Navidrome；见下方 [Navidrome 预置账号](#navidrome-预置账号) |
 | `NAVIDROME_PRESET_ALLOW` | `private` | 允许读取 Navidrome 预置凭据的来源：逗号分隔的 IP/CIDR，`private` 表示局域网，`any` 表示不限制 |
 | `FOLIA_TRUSTED_PROXIES` | 空 | Folia 前面还有反向代理时填代理本身的 IP/CIDR（不接受 `private`），gateway 才能从 `X-Forwarded-For` 还原真实来源 |
-| `FOLIA_SYNC_BIND` / `FOLIA_SYNC_PORT` | `0.0.0.0` / `13000` | Sync Server 监听 |
+| `FOLIA_SYNC_BIND` / `FOLIA_SYNC_PORT` | `0.0.0.0` / `13000` | 宿主机上 Sync Server 端口发布到哪。只给本机用时改成 `127.0.0.1` |
 | `FOLIA_SYNC_DATA_DIR` | `./data/sync` | SQLite 持久化目录 |
-| `SYNC_TOKEN` | 无 | Sync 客户端 Bearer Token，至少八位，必填 |
+| `SYNC_TOKEN` | 无 | Sync 客户端 Bearer Token，至少 32 位，必填 |
 | `DASHBOARD_TOKEN` | 空 | Sync Server 隐藏看板 Token |
 
 AI 密钥只传给 backend 容器，不会写入前端静态文件。`FOLIA_AI_PROVIDER` 同时被 gateway（注入前端运行时配置）和 backend（歌词分词选 provider）读取，修改后重建这两个容器即可，不需要重新构建镜像：
@@ -214,7 +214,7 @@ docker compose -f deploy/docker/compose.sync.yaml up -d --build
 ## 本地镜像验证
 
 ```bash
-FOLIA_IMAGE_NAMESPACE=folia-local SYNC_TOKEN=docker-check-token \
+FOLIA_IMAGE_NAMESPACE=folia-local SYNC_TOKEN=docker-check-token-0123456789abcdef \
   docker compose -f deploy/docker/compose.yaml -f deploy/docker/compose.build.yaml config
 
 docker compose -f deploy/docker/compose.yaml -f deploy/docker/compose.build.yaml build
