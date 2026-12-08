@@ -242,7 +242,7 @@ This project was developed with extensive AI assistance and may still contain su
 
 The project mainly showcases playback animation, interface design, and the engineering behind them. Copyright in the online streams, lyrics, album art, and other content shown in the app belongs to the respective rights holders.
 
-This repository and its source code are for personal study, technical exchange, and non-profit testing only. Do not use them for commercial purposes. Users bear sole responsibility for any copyright dispute or other liability arising from distributing, modifying, or redistributing online resources; the developers accept no liability.
+The programs in this repository are licensed under the GNU AGPL-3.0; see `LICENSE` in the repository root. That license permits use, modification, and distribution of these programs, including commercial use, when its terms are followed. Users bear sole responsibility for any copyright dispute or other liability arising from distributing, modifying, or redistributing online resources; the developers accept no liability.
 
 Please respect digital rights and support licensed music through official platforms whenever you can.
 
