@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } fro
 import { MotionValue, useMotionValueEvent } from 'framer-motion';
 import type { ThemeMode, DualTheme, LyricData, LyricAlternateText, LyricBackgroundVocal, LyricSyllable } from '../types';
 import { sonnetDebugState, type SonnetDebugShotInfo } from './visualizer/sonnet/sonnetDebug';
+import { applyDebugLyricLineSnapshot } from './app/presentation/buildDebugSnapshot';
+import { usePlaybackStore } from '../stores/usePlaybackStore';
 import ConsoleLogPanel from './shared/ConsoleLogPanel';
 // import CoverSizeAuditPanel from './shared/CoverSizeAuditPanel';
 import DraggableDebugWindow from './shared/DraggableDebugWindow';
@@ -602,12 +604,22 @@ const TabButton: React.FC<{
 };
 
 const DevDebugOverlay: React.FC<DevDebugOverlayProps> = ({
-    snapshot,
+    snapshot: baseSnapshot,
     currentTime,
     lyricCurrentTime,
     isDaylight,
     onClose,
 }) => {
+    // The lyric line changes many times a song. Subscribing here, and not in App, keeps that
+    // update on this overlay. Raw lyrics, matching the snapshot App builds: during a blend the
+    // index follows the on-screen track while `state.lyrics` is already the incoming one.
+    const currentLineIndex = usePlaybackStore(state => state.currentLineIndex);
+    const lyrics = usePlaybackStore(state => state.lyrics);
+    const snapshot = useMemo(() => applyDebugLyricLineSnapshot(baseSnapshot, {
+        lyrics,
+        currentLineIndex,
+        currentTimeValue: currentTime.get(),
+    }), [baseSnapshot, currentLineIndex, currentTime, lyrics]);
     // Console first: on the desktop build this overlay is the only console there is, so reading it
     // is what the shortcut is pressed for.
     const [activeTab, setActiveTab] = useState<'console' | 'memory' /* | 'covers' */ | 'playback' | 'lyrics' | 'theme' | 'sonnet'>('console');

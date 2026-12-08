@@ -230,7 +230,6 @@ export default function App() {
         cachedCoverUrl, setCachedCoverUrl,
         duration, setDuration,
         playerState, setPlayerState,
-        currentLineIndex,
         playQueue, setPlayQueue,
         activePlaybackContext,
         isFmMode,
@@ -243,7 +242,8 @@ export default function App() {
         cachedCoverUrl: state.cachedCoverUrl, setCachedCoverUrl: state.setCachedCoverUrl,
         duration: state.duration, setDuration: state.setDuration,
         playerState: state.playerState, setPlayerState: state.setPlayerState,
-        currentLineIndex: state.currentLineIndex, setCurrentLineIndex: state.setCurrentLineIndex,
+        // currentLineIndex moves on every lyric line. DevDebugOverlay subscribes to it;
+        // selecting it here re-renders App, and the tree App renders, on each line.
         playQueue: state.playQueue, setPlayQueue: state.setPlayQueue,
         activePlaybackContext: state.activePlaybackContext, setActivePlaybackContext: state.setActivePlaybackContext,
         isFmMode: state.isFmMode,
@@ -1870,7 +1870,9 @@ export default function App() {
                 playerState,
                 visualizerMode,
                 lyrics: lyrics,
-                currentLineIndex,
+                // Line fields are stale here on purpose. The overlay fills them from its own
+                // subscription, so this memo does not follow the lyric line.
+                currentLineIndex: -1,
                 currentTimeValue: currentTime.get(),
                 audioSrc,
                 coverUrl,
@@ -1882,7 +1884,6 @@ export default function App() {
     ), [
         audioSrc,
         coverUrl,
-        currentLineIndex,
         currentSong,
         currentTime,
         currentView,

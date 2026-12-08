@@ -19,6 +19,7 @@ import { omni } from '../../../../services/onlineMusic/omni';
 import { tickBeatFx } from '../../../../services/beatFx/beatFxLive';
 import { useBeatFxTrack } from '../../../../hooks/useBeatFxTrack';
 import { readIncomingLyricClock } from './incomingLyricClock';
+import { createSpectrumFrameReader, type SpectrumFrameReader } from './spectrumFrameBuffers';
 import { isBackgroundLyricHeld, setHeldLyricTime, useBackgroundLyricHoldStore } from '../../backgroundThrottling/backgroundLyricHoldStore';
 import { getHifiPosition } from '../../../../services/hifi/hifiPlayback';
 import { getExternalPosition, isExternalPlaybackSounding } from '../../../../services/onlineMusic/externalPlayback';
@@ -110,6 +111,13 @@ export function usePlaybackVisualizerBridge({
     const incomingLyrics = usePlaybackStore(state => state.lyrics);
 
     const currentLineIndexRef = useRef(-1);
+    // Reused across frames. A new Uint8Array per frame here is pure GC: the analyser overwrites
+    // the same bins, and the idle breath publishes an empty spectrum.
+    const spectrumFramesRef = useRef<SpectrumFrameReader | null>(null);
+    if (spectrumFramesRef.current === null) {
+        spectrumFramesRef.current = createSpectrumFrameReader();
+    }
+    const spectrumFrames = spectrumFramesRef.current;
     // 智能动感模式: loads the track's beats while it is on; the clock is stepped below. A ref, so
     // switching it does not rebuild the frame loop.
     const beatFxWantedRef = useRef(false);
@@ -255,9 +263,7 @@ export function usePlaybackVisualizerBridge({
         if (backgroundHold) {
             // The bands keep their last values: nothing draws from them while held.
         } else if (hasAudibleSignal && analyserRef.current) {
-            const bufferLength = analyserRef.current.frequencyBinCount;
-            const dataArray = new Uint8Array(bufferLength);
-            analyserRef.current.getByteFrequencyData(dataArray);
+            const dataArray = spectrumFrames.readFrequency(analyserRef.current);
             audioBands.spectrum?.set(dataArray);
 
             const getEnergy = (minHz: number, maxHz: number): number => {
@@ -297,7 +303,7 @@ export function usePlaybackVisualizerBridge({
             audioBands.mid.set(breath);
             audioBands.vocal.set(breath);
             audioBands.treble.set(breath);
-            audioBands.spectrum?.set(new Uint8Array(0));
+            audioBands.spectrum?.set(spectrumFrames.emptySpectrum());
         }
 
         if (isExternalRouteActive) {
@@ -446,6 +452,7 @@ export function usePlaybackVisualizerBridge({
         isHifiActive,
         isExternalActive,
         isExternalRouteActive,
+        spectrumFrames,
     ]);
 
     // Every frame normally; while 后台节流 holds the lyrics, a slow timer that keeps only the clocks. The
