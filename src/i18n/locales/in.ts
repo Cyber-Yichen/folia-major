@@ -5705,6 +5705,8 @@ export default {
     "testing": "Menghubungkan...",
     "connectionSuccess": "Koneksi berhasil",
     "connectionFailed": "Koneksi gagal",
+    "authFailed": "Server menolak nama pengguna atau kata sandi.",
+    "libraryReadFailed": "Pustaka Navidrome tidak terbaca.",
     "notConfigured": "Navidrome belum dikonfigurasi",
     "configureInSettings": "Silakan konfigurasikan server di Bantuan/Opsi",
     "goToSettings": "Buka Pengaturan",

@@ -167,12 +167,16 @@ export const AddToPlaylistHost: React.FC<AddToPlaylistHostProps> = ({
             return;
         }
 
-        const playlists = await navidromeApi.getPlaylists(config);
-        setNavidromePlaylists(playlists.map((playlist) => ({
-            id: playlist.id,
-            name: playlist.name,
-            description: `${playlist.songCount} ${t('playlist.tracks')}`,
-        })));
+        try {
+            const playlists = await navidromeApi.getPlaylists(config);
+            setNavidromePlaylists(playlists.map((playlist) => ({
+                id: playlist.id,
+                name: playlist.name,
+                description: `${playlist.songCount} ${t('playlist.tracks')}`,
+            })));
+        } catch (error) {
+            console.error('[Navidrome] Could not list playlists:', error);
+        }
     }, [t]);
 
     useEffect(() => {

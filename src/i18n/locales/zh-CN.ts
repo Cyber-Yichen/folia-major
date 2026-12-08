@@ -5705,6 +5705,8 @@ export default {
     "testing": "连接中...",
     "connectionSuccess": "连接成功",
     "connectionFailed": "连接失败",
+    "authFailed": "服务器拒绝了用户名或密码。",
+    "libraryReadFailed": "没能读到 Navidrome 曲库。",
     "notConfigured": "Navidrome 尚未配置",
     "configureInSettings": "请在帮助/选项中配置服务器",
     "goToSettings": "前往设置",

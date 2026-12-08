@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { getFromCache, getLocalSongs } from '../../../../services/db';
+import { refreshNavidromeSongMediaUrls } from '../../../../services/navidromeMediaUrl';
 import { getLocalLibraryCatalogSnapshot } from '../../../../services/localLibraryEntityRepository';
 import { buildLocalQueue } from '../../../../services/playbackAdapters';
 import { prefetchNearbySongs } from '../../../../services/prefetchService';
@@ -110,8 +111,8 @@ export function useSessionRestoreController({
                 let lastSong = await getFromCache<SongResult>('last_song');
                 let lastQueue = await getFromCache<SongResult[]>('last_queue');
 
-                if (lastSong) lastSong = normalizePlaybackSongSource(lastSong);
-                if (lastQueue) lastQueue = lastQueue.map(normalizePlaybackSongSource);
+                if (lastSong) lastSong = refreshNavidromeSongMediaUrls(normalizePlaybackSongSource(lastSong));
+                if (lastQueue) lastQueue = lastQueue.map(song => refreshNavidromeSongMediaUrls(normalizePlaybackSongSource(song)));
 
                 if (isStagePlaybackSong(lastSong) || lastQueue?.some(song => isStagePlaybackSong(song))) {
                     await clearPersistedStagePlaybackCache();

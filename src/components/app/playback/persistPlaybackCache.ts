@@ -1,4 +1,5 @@
 import { removeFromCache, saveToCache } from '../../../services/db';
+import { omitSubsonicAuthFromSong } from '../../../services/navidromeMediaUrl';
 import type { SongResult, UnifiedSong } from '../../../types';
 import { isStagePlaybackSong, normalizePlaybackSongSource } from '../../../utils/appPlaybackGuards';
 
@@ -7,9 +8,9 @@ import { isStagePlaybackSong, normalizePlaybackSongSource } from '../../../utils
 const sanitizePlaybackSong = (song: SongResult): SongResult => {
     const unified = normalizePlaybackSongSource(song) as UnifiedSong & { localData?: { id?: string } };
     const localSongId = unified.localRef?.songId || unified.localData?.id;
-    if (!localSongId) return unified;
+    if (!localSongId) return omitSubsonicAuthFromSong(unified);
     const { localData: _legacyLocalData, ...snapshot } = unified;
-    return { ...snapshot, isLocal: true, localRef: { songId: localSongId } } as UnifiedSong;
+    return omitSubsonicAuthFromSong({ ...snapshot, isLocal: true, localRef: { songId: localSongId } } as UnifiedSong);
 };
 
 // Persists local playback as a lightweight songId reference while excluding Stage snapshots.

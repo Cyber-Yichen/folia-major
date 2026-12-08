@@ -3,6 +3,7 @@ import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from 'reac
 import type { MotionValue } from 'framer-motion';
 import { LyricParserFactory } from '../../../utils/lyrics/LyricParserFactory';
 import { getFromCache, removeFromCache, saveToCache } from '../../../services/db';
+import { omitSubsonicAuthFromSong } from '../../../services/navidromeMediaUrl';
 import { NowPlayingProvider } from '../../../services/nowPlayingProvider';
 import { usePlayerCapSource } from '../../../hooks/usePlayerCapSource';
 import { findLatestActiveLineIndex, hasRenderableLyrics } from '../../../utils/appPlaybackHelpers';
@@ -956,7 +957,9 @@ export function useStagePlaybackController({
         }
 
         if (cachedLastQueue?.some(queuedSong => isStagePlaybackSong(queuedSong))) {
-            const sanitizedQueue = cachedLastQueue.filter(queuedSong => !isStagePlaybackSong(queuedSong));
+            const sanitizedQueue = cachedLastQueue
+                .filter(queuedSong => !isStagePlaybackSong(queuedSong))
+                .map(omitSubsonicAuthFromSong);
             tasks.push(
                 sanitizedQueue.length > 0
                     ? saveToCache('last_queue', sanitizedQueue)

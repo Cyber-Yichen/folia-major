@@ -9,6 +9,7 @@ import {
     EMPTY_NAVIDROME_HOME_DATA,
     isNavidromeHomeSection,
     NAVIDROME_HOME_SECTIONS,
+    navidromeHomeEmptyKey,
     navidromeSectionEmptyKey,
     navidromeSectionLabelKey,
     resolveNavidromeCollectionType,
@@ -51,6 +52,10 @@ describe('navidrome home model', () => {
         expect(['albums', 'playlists', 'artists'].map(key => navidromeSectionEmptyKey(key as never))).toEqual([
             'navidrome.noAlbumsFound', 'navidrome.noPlaylistsFound', 'navidrome.noArtistsFound',
         ]);
+        expect(navidromeHomeEmptyKey('albums', null)).toBe('navidrome.noAlbumsFound');
+        expect(navidromeHomeEmptyKey('albums', 'auth')).toBe('navidrome.authFailed');
+        expect(navidromeHomeEmptyKey('artists', 'network')).toBe('navidrome.connectionFailed');
+        expect(navidromeHomeEmptyKey('playlists', 'unavailable')).toBe('navidrome.libraryReadFailed');
     });
 
     it('album cards use the cover art or a placeholder, and carry the album fields', () => {
@@ -212,8 +217,20 @@ describe('createNavidromeHomeLibrary', () => {
         await library.load();
         fail = true;
         await library.load();
-        expect(library.getSnapshot()).toMatchObject({ isLoading: false });
+        expect(library.getSnapshot()).toMatchObject({ isLoading: false, loadError: 'unavailable' });
         expect(library.getSnapshot().data.artists).toHaveLength(1);
         expect(error).toHaveBeenCalledTimes(1);
+    });
+
+    it('records an auth failure instead of an empty library', async () => {
+        const { NavidromeRequestError } = await import('@/services/navidromeRequest');
+        const library = createNavidromeHomeLibrary(createDeps({
+            getAlbumList2: vi.fn(async () => {
+                throw new NavidromeRequestError('auth', 'Navidrome rejected the username or password', 40);
+            }),
+        }));
+        await library.load();
+        expect(library.getSnapshot()).toMatchObject({ isLoading: false, loadError: 'auth' });
+        expect(library.getSnapshot().data.albums).toEqual([]);
     });
 });

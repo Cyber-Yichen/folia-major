@@ -5,7 +5,7 @@ import type { LibraryHomeCard, LibraryHomeListAction, LibraryNavidromeHomeResour
 import {
     buildNavidromeSectionCards,
     NAVIDROME_HOME_SECTIONS,
-    navidromeSectionEmptyKey,
+    navidromeHomeEmptyKey,
     navidromeSectionLabelKey,
     resolveNavidromeHomeActions,
     type NavidromeHomeSection,
@@ -41,7 +41,7 @@ export const useLibraryHomeNavidrome = (resource: LibraryNavidromeHomeResource):
     useEffect(() => {
         void resource.ensure();
     }, [resource]);
-    const { config, isLoading, data } = useSyncExternalStore(resource.subscribe, resource.getSnapshot);
+    const { config, isLoading, data, loadError } = useSyncExternalStore(resource.subscribe, resource.getSnapshot);
     const section = useNavidromeHomeSectionStore(state => state.section);
     const setSection = useNavidromeHomeSectionStore(state => state.setSection);
 
@@ -74,7 +74,7 @@ export const useLibraryHomeNavidrome = (resource: LibraryNavidromeHomeResource):
         items,
         cardsBySection,
         isLoading,
-        emptyMessage: t(navidromeSectionEmptyKey(section)),
+        emptyMessage: t(navidromeHomeEmptyKey(section, loadError)),
         actions: resolveNavidromeHomeActions(isLoading),
         refresh,
     };
